@@ -152,6 +152,15 @@ p { margin: 0; }
 .ficha h3 { font-size: 1.5rem; font-weight: 400; }
 .ficha .ficha__datos { font-size: 0.9375rem; color: var(--tinta); }
 
+.ficha .ficha__acciones { margin-top: 1rem; display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+.boton--pequeno { margin-top: 0; padding: 0.5rem 1.25rem; font-size: 1rem; }
+
+/* Descarga en la portada de cada aplicación */
+.acciones { margin-top: 2rem; display: flex; align-items: center; gap: 1.75rem; flex-wrap: wrap; }
+.acciones .boton { margin-top: 0; }
+.enlace-secundario { font-size: 1rem; }
+.detalle-descarga { margin-top: 0.875rem; font-size: 0.9375rem; color: var(--grafito); }
+
 /* Migas de la subpágina */
 .migas { font-size: 0.9375rem; color: var(--grafito); margin-bottom: 1.25rem; }
 .migas a { color: var(--grafito); }
