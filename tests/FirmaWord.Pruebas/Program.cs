@@ -15,6 +15,18 @@ void Comprobar(string que, bool ok, string detalle = "")
     if (!ok) fallos++;
 }
 
+// 0. Aviso de versión nueva: comparación de versiones (sin red).
+var v11 = new Version(1, 1, 0, 0);
+Comprobar("Versión nueva: v1.2 es posterior a 1.1", Actualizaciones.EsMasNueva("v1.2", v11));
+Comprobar("Versión nueva: 1.1.1 es posterior a 1.1", Actualizaciones.EsMasNueva("1.1.1", v11));
+Comprobar("Versión nueva: v2 es posterior a 1.1", Actualizaciones.EsMasNueva("v2", v11));
+Comprobar("Sin aviso: v1.1 es la misma", !Actualizaciones.EsMasNueva("v1.1", v11));
+Comprobar("Sin aviso: v1.0 es anterior", !Actualizaciones.EsMasNueva("v1.0", v11));
+Comprobar("Sin aviso: etiqueta vacía o rara", !Actualizaciones.EsMasNueva("", v11) &&
+    !Actualizaciones.EsMasNueva(null, v11) && !Actualizaciones.EsMasNueva("beta", v11));
+Comprobar("La versión del programa es 1.1", Actualizaciones.VersionInstalada.ToString(2) == "1.1",
+    $"({Actualizaciones.VersionInstalada})");
+
 // 1. Word exporta a PDF un documento con fuentes que no son las estándar de PDF.
 string pdf;
 dynamic word = Activator.CreateInstance(Type.GetTypeFromProgID("Word.Application")!)!;

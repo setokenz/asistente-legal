@@ -34,6 +34,17 @@
         <Border Grid.Column="1" Background="White" BorderBrush="{StaticResource Linea}" BorderThickness="1,0,0,0">
             <DockPanel Margin="24,24,24,20">
                 <StackPanel DockPanel.Dock="Bottom">
+                    <!-- Aviso de versión nueva: solo aparece si la hay -->
+                    <Border x:Name="AvisoVersion" Visibility="Collapsed" Background="{StaticResource PetroleoClaro}"
+                            BorderBrush="{StaticResource Petroleo}" BorderThickness="2,0,0,0"
+                            Padding="12,9" Margin="0,0,0,14">
+                        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Tinta}">
+                            <Run x:Name="AvisoVersionTexto" Text="Hay una versión nueva de FirmaWord."/>
+                            <Hyperlink x:Name="EnlaceVersion" NavigateUri="https://asistentelegal.si/firmaword/"
+                                       RequestNavigate="AlAbrirEnlace"
+                                       Foreground="{StaticResource Petroleo}">Descargar</Hyperlink>
+                        </TextBlock>
+                    </Border>
                     <TextBlock x:Name="Estado" FontSize="12" Foreground="{StaticResource Grafito}" TextWrapping="Wrap"
                                Margin="0,0,0,12"/>
                     <Button x:Name="BotonFirmar" Content="Firmar y guardar" Height="40"

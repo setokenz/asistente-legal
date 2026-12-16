@@ -4,7 +4,7 @@
 
 **Firma rápida de documentos y escritos.** Es un botón que se añade a Word (un complemento): convierte el Word a PDF conservando sus fuentes y abre el panel de firma con tu certificado digital. Solo para Windows.
 
-<a href="https://github.com/setokenz/asistente-legal/releases/latest/download/FirmaWord-1.0-windows-x64.zip"><img src="img/boton-descarga.png" alt="Descargar FirmaWord" width="270"></a>
+<a href="https://github.com/setokenz/asistente-legal/releases/latest/download/FirmaWord-windows-x64.zip"><img src="img/boton-descarga.png" alt="Descargar FirmaWord" width="270"></a>
 
 ### Instalación
 

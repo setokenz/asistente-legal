@@ -156,6 +156,7 @@ public partial class MainWindow : Window
             CargarCertificados();
             ActualizarVistaPrevia();
             MostrarAviso(false, "Haz clic en el punto del documento donde quieras insertar la firma");
+            _ = ComprobarVersionNuevaAsync();
         }
         catch (Exception ex)
         {
@@ -163,6 +164,15 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             Close();
         }
+    }
+
+    /// <summary>Muestra el aviso discreto si hay una versión nueva publicada. No bloquea ni falla.</summary>
+    private async Task ComprobarVersionNuevaAsync()
+    {
+        if (await Actualizaciones.ComprobarAsync(_cfg) is not { } nueva) return;
+        AvisoVersionTexto.Text = $"Hay una versión nueva de FirmaWord ({nueva.Numero}). ";
+        EnlaceVersion.NavigateUri = new Uri(nueva.Enlace);
+        AvisoVersion.Visibility = Visibility.Visible;
     }
 
     private void MostrarPaginas()

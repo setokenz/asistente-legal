@@ -79,7 +79,16 @@ public sealed class AppConfig
     /// <summary>URL de sello de tiempo (TSA). Vacío = sin sello de tiempo.</summary>
     public string UrlSelloTiempo { get; set; } = "";
 
-    private static string Ruta => Path.Combine(CarpetaDatos, "config.json");
+    /// <summary>Avisar en la ventana cuando haya una versión nueva publicada.</summary>
+    public bool AvisarVersionNueva { get; set; } = true;
+
+    /// <summary>Cuándo se consultó GitHub por última vez (como mucho una vez al día).</summary>
+    public DateTime UltimaComprobacion { get; set; }
+
+    /// <summary>Última versión publicada que se vio en esa consulta (p. ej. «v1.1»).</summary>
+    public string UltimaVersionPublicada { get; set; } = "";
+
+    private static string Ruta =>Path.Combine(CarpetaDatos, "config.json");
 
     private static readonly JsonSerializerOptions Opciones = new() { WriteIndented = true };
 
