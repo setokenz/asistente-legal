@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FirmaWord: firma en PDF desde Word — Sistema Legal</title>
+  <meta name="description" content="FirmaWord convierte el documento de Word a PDF con sus fuentes, lo muestra para revisarlo y lo firma con tu certificado digital. Una herramienta de cortesía de Táctica Legal, abogados.">
+  <link rel="icon" href="../img/firmaword.png">
+  <link rel="stylesheet" href="../estilos.css">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+
+<header class="cabecera">
+  <div class="ancho cabecera__fila">
+    <a class="marca" href="../">Sistema Legal</a>
+    <nav class="menu" aria-label="Secciones">
+      <a href="#como-funciona">Cómo funciona</a>
+      <a href="#que-ofrece">Qué ofrece</a>
+      <a href="#requisitos">Requisitos</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="portada">
+    <div class="ancho portada__fila">
+      <div class="portada__texto">
+        <p class="migas"><a href="../">Aplicaciones</a> / FirmaWord</p>
+        <h1>Firma tus escritos sin salir de Word</h1>
+        <p class="entradilla"><strong>FirmaWord</strong> es un botón que se añade a Word (un complemento): convierte el documento a PDF con sus fuentes y su aspecto, te lo enseña para revisarlo y lo firma con tu certificado digital.</p>
+        <a class="boton" href="#como-funciona">Ver cómo funciona</a>
+      </div>
+      <img class="portada__icono" src="../img/firmaword.png" alt="" width="176" height="176">
+    </div>
+  </section>
+
+  <section id="como-funciona" class="seccion">
+    <div class="ancho">
+      <h2>Cómo funciona</h2>
+
+      <div class="demo" data-paso="1">
+        <div class="demo__escenario">
+          <svg viewBox="0 0 640 420" role="img" aria-labelledby="demo-titulo">
+            <title id="demo-titulo">Animación del proceso: pulsar el botón en Word, revisar el PDF, marcar dónde va la firma y obtener el PDF firmado.</title>
+            <defs>
+              <symbol id="rubrica" viewBox="0 0 32 32">
+                <path d="M5.5 21 C7.5 11 11.5 10.5 10.5 17 C9.5 24 13.5 15 15.5 18 C17 21.5 18.5 21 20.5 19.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              </symbol>
+              <g id="cursor">
+                <path d="M0 0 L0 17 L4.6 12.8 L7.8 20 L10.4 18.8 L7.3 11.8 L13.4 11.8 Z" fill="#1B1C19" stroke="#FFFFFF" stroke-width="1.2"/>
+              </g>
+              <g id="texto-pagina" fill="#D9DEDF">
+                <rect x="80" y="92" width="150" height="7" fill="#55524B"/>
+                <rect x="80" y="118" width="270" height="5"/><rect x="80" y="132" width="262" height="5"/>
+                <rect x="80" y="146" width="270" height="5"/><rect x="80" y="160" width="190" height="5"/>
+                <rect x="80" y="186" width="270" height="5"/><rect x="80" y="200" width="255" height="5"/>
+                <rect x="80" y="214" width="268" height="5"/><rect x="80" y="228" width="230" height="5"/>
+                <rect x="80" y="254" width="270" height="5"/><rect x="80" y="268" width="140" height="5"/>
+              </g>
+              <g id="ventana">
+                <rect x="20" y="20" width="600" height="380" fill="#FFFFFF" stroke="#D9DEDF"/>
+                <rect x="20" y="20" width="600" height="28" fill="#F4F1EA"/>
+                <line x1="20" y1="48" x2="620" y2="48" stroke="#D9DEDF"/>
+              </g>
+              <g id="visor">
+                <use href="#ventana"/>
+                <rect x="21" y="49" width="389" height="350" fill="#F4F1EA"/>
+                <rect x="50" y="64" width="330" height="335" fill="#FFFFFF" stroke="#D9DEDF"/>
+                <line x1="410" y1="48" x2="410" y2="400" stroke="#D9DEDF"/>
+              </g>
+            </defs>
+
+            <!-- 1 · Word -->
+            <g class="escena escena--1">
+              <use href="#ventana"/>
+              <text x="34" y="39" class="rotulo">Escrito — Word</text>
+              <rect x="21" y="49" width="598" height="72" fill="#F4F1EA"/>
+              <line x1="20" y1="121" x2="620" y2="121" stroke="#D9DEDF"/>
+              <g fill="#D9DEDF">
+                <rect x="36" y="62" width="34" height="34"/><rect x="78" y="62" width="74" height="14"/><rect x="78" y="82" width="74" height="14"/>
+                <rect x="176" y="62" width="118" height="14"/><rect x="176" y="82" width="118" height="14"/>
+                <rect x="318" y="62" width="92" height="14"/><rect x="318" y="82" width="92" height="14"/>
+                <rect x="434" y="62" width="44" height="34"/>
+              </g>
+              <g stroke="#D9DEDF"><line x1="164" y1="58" x2="164" y2="112"/><line x1="306" y1="58" x2="306" y2="112"/><line x1="422" y1="58" x2="422" y2="112"/><line x1="492" y1="58" x2="492" y2="112"/></g>
+              <rect class="e1-boton" x="524" y="58" width="36" height="36" fill="#1E5A66"/>
+              <use href="#rubrica" x="526" y="60" width="32" height="32" color="#FFFFFF"/>
+              <text x="542" y="109" class="rotulo rotulo--centro">Firmar PDF</text>
+              <rect x="150" y="136" width="340" height="264" fill="#FFFFFF" stroke="#D9DEDF"/>
+              <use href="#texto-pagina" transform="translate(100 66)"/>
+              <circle class="e1-pulso" cx="542" cy="76" r="8" fill="none" stroke="#1E5A66" stroke-width="2"/>
+              <use class="e1-cursor" href="#cursor"/>
+            </g>
+
+            <!-- 2 · Revisar el PDF -->
+            <g class="escena escena--2">
+              <use href="#visor"/>
+              <text x="34" y="39" class="rotulo">Firmar PDF</text>
+              <g class="e2-pagina"><use href="#texto-pagina"/></g>
+              <text x="428" y="84" class="rotulo rotulo--fuerte">El PDF, tal como saldrá</text>
+              <g class="e2-fila e2-fila--1"><rect x="428" y="104" width="14" height="14" fill="#1E5A66"/><path d="M431 111 l3 3 l5 -6" fill="none" stroke="#FFFFFF" stroke-width="1.6"/><text x="450" y="115" class="rotulo">Fuentes incrustadas</text></g>
+              <g class="e2-fila e2-fila--2"><rect x="428" y="130" width="14" height="14" fill="#1E5A66"/><path d="M431 137 l3 3 l5 -6" fill="none" stroke="#FFFFFF" stroke-width="1.6"/><text x="450" y="141" class="rotulo">Mismo aspecto</text></g>
+              <g class="e2-fila e2-fila--3"><rect x="428" y="156" width="14" height="14" fill="#1E5A66"/><path d="M431 163 l3 3 l5 -6" fill="none" stroke="#FFFFFF" stroke-width="1.6"/><text x="450" y="167" class="rotulo">Todas las páginas</text></g>
+            </g>
+
+            <!-- 3 · Marcar dónde va la firma -->
+            <g class="escena escena--3">
+              <use href="#visor"/>
+              <text x="34" y="39" class="rotulo">Firmar PDF</text>
+              <use href="#texto-pagina"/>
+              <rect x="96" y="54" width="238" height="24" fill="#E4EEEF"/>
+              <line x1="96" y1="78" x2="334" y2="78" stroke="#1E5A66" stroke-width="2"/>
+              <text x="215" y="70" class="rotulo rotulo--centro e3-aviso-antes">Haz clic donde quieras la firma</text>
+              <text x="215" y="70" class="rotulo rotulo--centro e3-aviso-despues">Firma colocada</text>
+              <text x="428" y="84" class="rotulo rotulo--fuerte">Certificado</text>
+              <rect x="428" y="96" width="172" height="24" fill="#FFFFFF" stroke="#D9DEDF"/>
+              <rect x="436" y="105" width="96" height="6" fill="#55524B"/>
+              <rect class="e3-boton" x="428" y="352" width="172" height="30" fill="#D9DEDF"/>
+              <text x="514" y="371" class="rotulo rotulo--centro e3-boton-texto">Firmar y guardar</text>
+              <g class="e3-caja">
+                <rect class="e3-caja-borde" x="0" y="0" width="120" height="44" fill="#E4EEEF" stroke="#1E5A66" stroke-width="1.5"/>
+                <use href="#rubrica" x="4" y="6" width="34" height="34" color="#1E5A66"/>
+                <rect x="46" y="14" width="62" height="4" fill="#55524B"/><rect x="46" y="23" width="48" height="4" fill="#55524B"/>
+                <use href="#cursor" x="60" y="22"/>
+              </g>
+              <circle class="e3-pulso" cx="295" cy="340" r="8" fill="none" stroke="#1E5A66" stroke-width="2"/>
+            </g>
+
+            <!-- 4 · Firmado -->
+            <g class="escena escena--4">
+              <use href="#visor"/>
+              <text x="34" y="39" class="rotulo">Firmar PDF</text>
+              <use href="#texto-pagina"/>
+              <g class="e4-sello">
+                <rect x="235" y="318" width="120" height="44" fill="#FFFFFF" stroke="#1E5A66" stroke-width="1.5"/>
+                <use href="#rubrica" x="239" y="324" width="34" height="34" color="#1E5A66"/>
+                <rect x="281" y="332" width="62" height="4" fill="#55524B"/><rect x="281" y="341" width="48" height="4" fill="#55524B"/>
+              </g>
+              <g class="e4-insignia">
+                <rect x="330" y="76" width="36" height="36" fill="#1E5A66"/>
+                <path d="M339 95 l6 6 l12 -13" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+              </g>
+              <text x="428" y="84" class="rotulo rotulo--fuerte">Descargas</text>
+              <g class="e4-archivo">
+                <rect x="428" y="96" width="172" height="34" fill="#E4EEEF"/>
+                <rect x="436" y="103" width="15" height="20" fill="#FFFFFF" stroke="#1E5A66"/>
+                <text x="458" y="117" class="rotulo">escrito_firmado.pdf</text>
+              </g>
+            </g>
+          </svg>
+
+          <button class="demo__pausa" type="button" aria-pressed="false">Pausar la animación</button>
+        </div>
+
+        <ol class="demo__pasos">
+          <li>
+            <button type="button" data-ir="1" aria-current="step">
+              <span class="demo__titulo">Pulsa «Firmar PDF»</span>
+              <span class="demo__detalle">El botón está en la pestaña Inicio de Word. Sirve con cualquier documento abierto, también los que abre tu gestor documental.</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" data-ir="2">
+              <span class="demo__titulo">Revisa el PDF</span>
+              <span class="demo__detalle">Word hace la conversión, así que las fuentes quedan incrustadas. Un visor te muestra todas las páginas antes de firmar.</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" data-ir="3">
+              <span class="demo__titulo">Marca dónde va la firma</span>
+              <span class="demo__detalle">Haz clic en el punto del documento donde la quieres. Una vista previa te enseña cómo quedará.</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" data-ir="4">
+              <span class="demo__titulo">Firma y guarda</span>
+              <span class="demo__detalle">Elige el certificado y firma. El PDF firmado aparece en Descargas, listo para presentarlo o subirlo a tu expediente.</span>
+            </button>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="que-ofrece" class="seccion seccion--alterna">
+    <div class="ancho">
+      <h2>Qué ofrece</h2>
+      <div class="rejilla">
+        <article>
+          <h3>Tus fuentes, intactas</h3>
+          <p>El PDF sale del propio Word: mismo aspecto, mismas fuentes, y en PDF/A si lo necesitas.</p>
+        </article>
+        <article>
+          <h3>Tu certificado, en tu equipo</h3>
+          <p>Firma PAdES con los certificados del almacén de Windows, incluidos los de tarjeta. La clave no sale de tu ordenador.</p>
+        </article>
+        <article>
+          <h3>La firma que tú diseñas</h3>
+          <p>Elige tu imagen, escribe el texto y decide la posición. Tu nombre aparece sin el DNI salvo que lo pidas.</p>
+        </article>
+        <article>
+          <h3>Sin pasos intermedios</h3>
+          <p>No hay que descargar el documento, convertirlo aparte ni abrir otro programa de firma.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="requisitos" class="seccion">
+    <div class="ancho">
+      <h2>Requisitos</h2>
+      <ul class="lista">
+        <li>Windows 10 o Windows 11 de 64 bits.</li>
+        <li>Microsoft Word de escritorio.</li>
+        <li>Un certificado de firma instalado en Windows.</li>
+      </ul>
+      <p class="nota">FirmaWord es de código abierto. La publicación del código y del instalador está en preparación.</p>
+    </div>
+  </section>
+
+  <section class="seccion seccion--alterna cortesia">
+    <div class="ancho cortesia__fila">
+      <a href="https://tacticalegal.pro"><img src="../img/tactica-legal.svg" alt="Táctica Legal" width="260"></a>
+      <p>Una herramienta de cortesía de <strong>Táctica Legal</strong>, abogados.<br>
+        <a href="https://tacticalegal.pro">tacticalegal.pro</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="ancho">
+    <p><a href="../">Sistema Legal</a> · <a href="https://tacticalegal.pro">Táctica Legal</a>, abogados</p>
+  </div>
+</footer>
+
+<script src="demo.js"></script>
+</body>
+</html>

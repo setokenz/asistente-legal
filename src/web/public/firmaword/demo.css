@@ -1,0 +1,119 @@
+/* Demostración animada del proceso de firma.
+   Cada escena solo se anima mientras su paso está activo (data-paso en .demo). */
+.demo {
+  margin-top: 2.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.demo__escenario { background: var(--superficie); border-left: 8px solid var(--petroleo); padding: 1rem; }
+.demo__escenario svg { display: block; width: 100%; height: auto; }
+
+.demo .rotulo { font-family: "Segoe UI", system-ui, sans-serif; font-size: 11px; fill: var(--tinta); }
+.demo .rotulo--centro { text-anchor: middle; }
+.demo .rotulo--fuerte { font-weight: 600; fill: var(--petroleo); }
+
+.demo__pausa {
+  margin-top: 0.75rem;
+  padding: 0.375rem 0.875rem;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--petroleo);
+  background: none;
+  border: 1px solid var(--petroleo);
+  cursor: pointer;
+}
+.demo__pausa:hover { background: var(--petroleo-claro); }
+
+/* Lista de pasos */
+.demo__pasos { list-style: none; margin: 0; padding: 0; counter-reset: paso; }
+.demo__pasos li { counter-increment: paso; border-top: 1px solid var(--linea); }
+.demo__pasos li:last-child { border-bottom: 1px solid var(--linea); }
+.demo__pasos button {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr;
+  width: 100%;
+  padding: 1rem 0.75rem;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.demo__pasos button::before {
+  content: counter(paso);
+  grid-row: span 2;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  color: var(--petroleo);
+}
+.demo__titulo { font-size: 1.125rem; font-weight: 700; }
+.demo__detalle { font-size: 1rem; color: var(--grafito); }
+.demo__pasos button:hover { background: var(--superficie); }
+.demo__pasos button[aria-current="step"] { background: var(--petroleo-claro); box-shadow: inset 4px 0 0 var(--petroleo); }
+.demo__pasos button:focus-visible, .demo__pausa:focus-visible { outline: 2px solid var(--petroleo); outline-offset: 2px; }
+
+/* Escenas */
+.escena { opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0.35s; }
+.demo[data-paso="1"] .escena--1,
+.demo[data-paso="2"] .escena--2,
+.demo[data-paso="3"] .escena--3,
+.demo[data-paso="4"] .escena--4 { opacity: 1; visibility: visible; }
+
+.e1-pulso, .e3-pulso { transform-box: fill-box; transform-origin: center; opacity: 0; }
+
+/* 1 · El cursor va al botón y lo pulsa */
+.e1-cursor { transform: translate(300px, 290px); }
+.demo[data-paso="1"] .e1-cursor { animation: e1-cursor 1.5s 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.demo[data-paso="1"] .e1-pulso { animation: pulso 0.7s 2.1s ease-out; }
+.demo[data-paso="1"] .e1-boton { animation: pulsar 0.5s 2.1s; }
+@keyframes e1-cursor { to { transform: translate(537px, 72px); } }
+@keyframes pulsar { 50% { fill: #164550; } }
+@keyframes pulso { from { opacity: 0.9; transform: scale(0.6); } to { opacity: 0; transform: scale(3.2); } }
+
+/* 2 · Aparece el PDF y se comprueban sus garantías */
+.e2-pagina, .e2-fila { opacity: 0; }
+.demo[data-paso="2"] .e2-pagina { animation: subir 0.7s 0.3s ease-out forwards; }
+.demo[data-paso="2"] .e2-fila--1 { animation: aparecer 0.4s 1.2s forwards; }
+.demo[data-paso="2"] .e2-fila--2 { animation: aparecer 0.4s 1.8s forwards; }
+.demo[data-paso="2"] .e2-fila--3 { animation: aparecer 0.4s 2.4s forwards; }
+@keyframes subir { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes aparecer { to { opacity: 1; } }
+
+/* 3 · La firma acompaña al cursor y se fija con un clic */
+.e3-caja { transform: translate(90px, 120px); opacity: 0.65; }
+.e3-aviso-despues { opacity: 0; }
+.demo[data-paso="3"] .e3-caja { animation: e3-mover 1.8s 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards, e3-fijar 0.2s 2.4s forwards; }
+.demo[data-paso="3"] .e3-pulso { animation: pulso 0.7s 2.4s ease-out; }
+.demo[data-paso="3"] .e3-aviso-antes { animation: desaparecer 0.2s 2.4s forwards; }
+.demo[data-paso="3"] .e3-aviso-despues { animation: aparecer 0.2s 2.5s forwards; }
+.demo[data-paso="3"] .e3-boton { animation: activar 0.3s 2.7s forwards; }
+.demo[data-paso="3"] .e3-boton-texto { animation: texto-blanco 0.3s 2.7s forwards; }
+@keyframes e3-mover { to { transform: translate(235px, 318px); } }
+@keyframes e3-fijar { to { opacity: 1; } }
+@keyframes desaparecer { to { opacity: 0; } }
+@keyframes activar { to { fill: #1E5A66; } }
+@keyframes texto-blanco { to { fill: #FFFFFF; } }
+
+/* 4 · Queda el sello y el PDF firmado llega a Descargas */
+.e4-insignia, .e4-archivo { opacity: 0; }
+.e4-insignia { transform-box: fill-box; transform-origin: center; }
+.demo[data-paso="4"] .e4-insignia { animation: sellar 0.45s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.demo[data-paso="4"] .e4-archivo { animation: bajar 0.6s 1.4s ease-out forwards; }
+@keyframes sellar { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: none; } }
+@keyframes bajar { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 56rem) {
+  .demo { grid-template-columns: 1fr; gap: 1.5rem; }
+}
+
+/* Sin movimiento: cada escena se muestra directamente en su estado final. */
+@media (prefers-reduced-motion: reduce) {
+  .escena { transition: none; }
+  .demo .escena * { animation-duration: 0.01ms !important; animation-delay: 0s !important; }
+  .e1-pulso, .e3-pulso { display: none; }
+  .demo__pausa { display: none; }
+}

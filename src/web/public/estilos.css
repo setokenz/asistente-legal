@@ -1,0 +1,174 @@
+/* Sistema Legal · estilos con la marca de Táctica Legal.
+   Sin fuentes ni recursos de terceros: Georgia viene con Windows y macOS. */
+:root {
+  --petroleo: #1E5A66;
+  --petroleo-oscuro: #164550;
+  --petroleo-claro: #E4EEEF;
+  --tinta: #1B1C19;
+  --grafito: #55524B;
+  --superficie: #F4F1EA;
+  --linea: #D9DEDF;
+  --fuente: Georgia, Gelasio, "Times New Roman", serif;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  font-family: var(--fuente);
+  font-size: 1.125rem;
+  line-height: 1.65;
+  color: var(--tinta);
+  background: #FFFFFF;
+}
+
+.ancho {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+a { color: var(--petroleo); }
+a:hover { color: var(--petroleo-oscuro); }
+a:focus-visible, .boton:focus-visible { outline: 2px solid var(--petroleo); outline-offset: 3px; }
+
+h1, h2, h3 { font-weight: 400; margin: 0; }
+h1 { font-size: clamp(2.125rem, 5vw, 3rem); line-height: 1.15; }
+h2 { font-size: clamp(1.625rem, 3.5vw, 2.125rem); line-height: 1.2; color: var(--petroleo); }
+h2::after {
+  content: "";
+  display: block;
+  width: 3rem;
+  height: 2px;
+  margin-top: 0.75rem;
+  background: var(--petroleo);
+}
+h3 { font-size: 1.25rem; line-height: 1.3; font-weight: 700; }
+p { margin: 0; }
+
+/* Cabecera */
+.cabecera { border-bottom: 2px solid var(--petroleo); }
+.cabecera__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  padding-top: 1.125rem;
+  padding-bottom: 1.125rem;
+}
+.marca {
+  font-size: 1.375rem;
+  letter-spacing: 0.04em;
+  color: var(--tinta);
+  text-decoration: none;
+}
+.menu { display: flex; flex-wrap: wrap; gap: 0.25rem 1.75rem; font-size: 0.9375rem; }
+.menu a { color: var(--grafito); text-decoration: none; }
+.menu a:hover { color: var(--petroleo); text-decoration: underline; }
+
+/* Portada, con la franja lateral de marca */
+.portada { background: var(--superficie); border-left: 8px solid var(--petroleo); }
+.portada__fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3rem;
+  padding-top: 5rem;
+  padding-bottom: 5rem;
+}
+.portada__texto { max-width: 38rem; }
+.entradilla { margin-top: 1.25rem; color: var(--grafito); }
+.portada__icono { flex: none; width: 11rem; height: 11rem; }
+
+.boton {
+  display: inline-block;
+  margin-top: 2rem;
+  padding: 0.75rem 1.75rem;
+  background: var(--petroleo);
+  color: #FFFFFF;
+  text-decoration: none;
+}
+.boton:hover { background: var(--petroleo-oscuro); color: #FFFFFF; }
+
+/* Secciones */
+.seccion { padding: 4.5rem 0; }
+.seccion--alterna { background: var(--superficie); }
+
+.pasos {
+  list-style: none;
+  counter-reset: paso;
+  margin: 2.5rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 2.5rem 2rem;
+}
+.pasos li { counter-increment: paso; border-top: 2px solid var(--petroleo); padding-top: 1rem; }
+.pasos li::before {
+  content: counter(paso);
+  display: block;
+  font-size: 2.125rem;
+  line-height: 1;
+  color: var(--petroleo);
+  margin-bottom: 0.75rem;
+}
+.pasos p, .rejilla p { margin-top: 0.5rem; font-size: 1rem; color: var(--grafito); }
+
+.rejilla {
+  margin-top: 2.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.5rem;
+}
+.rejilla article { background: #FFFFFF; border: 1px solid var(--linea); padding: 1.5rem; }
+
+.lista { margin: 2rem 0 0; padding-left: 1.25rem; }
+.lista li { margin-bottom: 0.375rem; }
+.lista li::marker { color: var(--petroleo); }
+.nota {
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  background: var(--petroleo-claro);
+  font-size: 1rem;
+  max-width: 44rem;
+}
+
+/* Catálogo de aplicaciones (portada general) */
+.catalogo { list-style: none; margin: 2.5rem 0 0; padding: 0; display: grid; gap: 1.5rem; }
+.ficha {
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+  padding: 1.75rem;
+  border: 1px solid var(--linea);
+  border-left: 8px solid var(--petroleo);
+  max-width: 48rem;
+}
+.ficha__icono { flex: none; width: 4.5rem; height: 4.5rem; }
+.ficha__texto p { margin-top: 0.5rem; color: var(--grafito); font-size: 1rem; }
+.ficha h3 { font-size: 1.5rem; font-weight: 400; }
+.ficha .ficha__datos { font-size: 0.9375rem; color: var(--tinta); }
+
+/* Migas de la subpágina */
+.migas { font-size: 0.9375rem; color: var(--grafito); margin-bottom: 1.25rem; }
+.migas a { color: var(--grafito); }
+
+/* Cortesía */
+.cortesia__fila { display: flex; flex-wrap: wrap; align-items: center; gap: 2rem 3.5rem; }
+.cortesia img { display: block; max-width: 100%; height: auto; }
+
+/* Pie */
+.pie { border-top: 2px solid var(--petroleo); padding: 1.5rem 0; font-size: 0.9375rem; color: var(--grafito); }
+
+@media (max-width: 44rem) {
+  .portada__fila { flex-direction: column-reverse; align-items: flex-start; padding-top: 3rem; padding-bottom: 3rem; }
+  .portada__icono { width: 6rem; height: 6rem; }
+  .seccion { padding: 3rem 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

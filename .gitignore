@@ -1,0 +1,17 @@
+# Compilación
+bin/
+obj/
+paquete/
+
+# Resultados de pruebas y capturas: pueden contener datos personales
+pruebas/
+
+# Imagen de firma de cada usuario: nunca se publica
+src/FirmaWord/Recursos/
+
+# Entorno
+.vs/
+*.user
+
+# Cachés de herramientas locales
+.impeccable/
