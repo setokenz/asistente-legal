@@ -86,4 +86,6 @@ La prueba abre Word, exporta un documento de ejemplo, comprueba que las fuentes 
 
 ## Dependencias y licencia
 
-La firma se hace con [iText](https://itextpdf.com), que se distribuye bajo licencia AGPL. Tenlo en cuenta si redistribuyes o modificas este proyecto.
+Este proyecto se publica bajo la licencia [AGPL-3.0](../LICENSE).
+
+La firma se hace con [iText](https://itextpdf.com), que también se distribuye bajo AGPL. Tenlo en cuenta si redistribuyes o modificas este proyecto.
