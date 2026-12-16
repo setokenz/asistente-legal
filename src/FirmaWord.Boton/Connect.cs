@@ -55,7 +55,7 @@ namespace FirmaWord.Boton
             "onAction='AlFirmar' screentip='Revisar y firmar' " +
             "supertip='Convierte este documento a PDF con sus fuentes, lo muestra para revisarlo " +
             "y lo firma con tu certificado digital. El PDF firmado se guarda en Descargas. " +
-            "Una herramienta de cortesía de Táctica Legal, abogados · tacticalegal.pro · sistemalegal.si'/>" +
+            "Una herramienta de cortesía de Táctica Legal, abogados · tacticalegal.pro · asistentelegal.si'/>" +
             "</group></tab></tabs></ribbon></customUI>";
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]

@@ -3,7 +3,7 @@
 Firma en PDF, con certificado digital, el documento que tienes abierto en Word. Un botón en la cinta de Word convierte el documento a PDF conservando sus fuentes y su aspecto, lo muestra para revisarlo y lo firma con el certificado que elijas, con una firma visible que tú diseñas.
 
 Una herramienta de cortesía de **Táctica Legal**, abogados.
-[tacticalegal.pro](https://tacticalegal.pro) · [sistemalegal.si](https://sistemalegal.si)
+[tacticalegal.pro](https://tacticalegal.pro) · [asistentelegal.si](https://asistentelegal.si)
 
 ## Qué hace
 

@@ -51,8 +51,8 @@
                             <Hyperlink NavigateUri="https://tacticalegal.pro" RequestNavigate="AlAbrirEnlace"
                                        Foreground="{StaticResource Petroleo}">tacticalegal.pro</Hyperlink>
                             <Run Text="  ·  "/>
-                            <Hyperlink NavigateUri="https://sistemalegal.si" RequestNavigate="AlAbrirEnlace"
-                                       Foreground="{StaticResource Petroleo}">sistemalegal.si</Hyperlink>
+                            <Hyperlink NavigateUri="https://asistentelegal.si" RequestNavigate="AlAbrirEnlace"
+                                       Foreground="{StaticResource Petroleo}">asistentelegal.si</Hyperlink>
                         </TextBlock>
                     </Border>
                 </StackPanel>
