@@ -23,7 +23,9 @@ class ErrorDeepgram(Exception):
     pass
 
 
-def transcribir(audio: Path, clave: str, idioma: str = "es", modelo: str | None = None):
+def transcribir(
+    audio: Path, clave: str, idioma: str = "es", modelo: str | None = None, terminos: list[str] | None = None
+):
     """Devuelve (palabras, modelo usado, duración en segundos)."""
     modelo = modelo or MODELO
     parametros = {
@@ -33,7 +35,10 @@ def transcribir(audio: Path, clave: str, idioma: str = "es", modelo: str | None 
         "punctuate": "true",
         "smart_format": "true",
     }
-    url = os.environ.get("TRANSCRIPTOR_DEEPGRAM_URL", URL) + "?" + urllib.parse.urlencode(parametros)
+    if terminos:
+        # Nombres propios y palabras del caso que el modelo debe esperar oír.
+        parametros["keyterm"] = terminos
+    url = os.environ.get("TRANSCRIPTOR_DEEPGRAM_URL", URL) + "?" + urllib.parse.urlencode(parametros, doseq=True)
     with audio.open("rb") as cuerpo:
         peticion = urllib.request.Request(url, data=cuerpo, method="POST")
         peticion.add_header("Authorization", f"Token {clave}")

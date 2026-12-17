@@ -9,10 +9,12 @@ from .modelo import Transcripcion, reloj
 
 FUENTE = "Avenir Next LT Pro Light"
 AVISO = (
-    "Transcripción automática sin revisar. Las palabras resaltadas en amarillo son "
-    "aquellas en las que el sistema tiene dudas: conviene cotejarlas con la grabación "
-    "en el minuto indicado. La atribución de cada intervención a un hablante también "
-    "es automática y puede contener errores."
+    "Transcripción automática sin revisar. Puede contener palabras mal oídas aunque no "
+    "estén resaltadas: el sistema suele equivocarse con seguridad (por ejemplo, «aprobado» "
+    "por «probado»). Las resaltadas en amarillo son aquellas en las que además tiene dudas. "
+    "Antes de citar un pasaje, cotéjalo con la grabación en el minuto indicado. La "
+    "atribución a cada hablante también es automática y falla sobre todo en los cambios "
+    "de turno."
 )
 
 

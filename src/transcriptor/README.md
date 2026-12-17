@@ -3,7 +3,7 @@
 Convierte el vídeo de una vista (MP4, MKV y casi cualquier otro formato) en un Word con lo que se dice, quién lo dice y en qué minuto.
 
 - Identifica a cada hablante y permite ponerle nombre después (Magistrada, Letrado actor, Testigo…).
-- Resalta en amarillo las palabras en las que el sistema duda, para cotejarlas con la grabación.
+- Resalta en amarillo las palabras en las que el sistema duda. Ojo: también se equivoca sin dudar, así que todo pasaje que vayas a citar hay que cotejarlo con la grabación.
 - Además del Word genera texto plano, subtítulos (.srt) y un .json con todos los datos.
 
 > [!WARNING]
@@ -44,7 +44,8 @@ transcriptor vista.transcripcion.json --nombres "1=Magistrada,2=Letrado actor,3=
 
 Opciones útiles:
 
-- `--realzar`: nivela el volumen y quita zumbido. Pruébalo si hay voces lejanas o muy bajas.
+- `--terminos "Construcciones Levante,Llorens,Ferrer"`: nombres de partes, testigos, empresas y palabras técnicas del caso. Mejora mucho cómo se escriben los nombres propios.
+- `--realzar`: nivela el volumen y quita zumbido. Úsalo solo si en la primera pasada faltan palabras de alguien que habla bajo: en las pruebas hizo que el sistema confundiera a dos hablantes.
 - `--motor local`: usa el motor de código abierto.
 - `--hablantes 5`: número de personas que hablan, si se sabe (solo motor local).
 

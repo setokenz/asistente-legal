@@ -102,8 +102,10 @@ class Pruebas(unittest.TestCase):
         self.assertEqual(reloj(3700.9), "01:01:40")
 
     def test_vídeo_completo_hasta_el_word(self):
-        self.assertEqual(cli.main([str(self.video), "--nombres", "1=Magistrada"]), 0)
+        self.assertEqual(cli.main([str(self.video), "--nombres", "1=Magistrada",
+                                   "--terminos", "Construcciones Levante, Llorens"]), 0)
         enviado = ServidorFalso.recibido
+        self.assertIn("keyterm=Construcciones+Levante&keyterm=Llorens", enviado["ruta"])
         self.assertEqual(enviado["inicio"], b"fLaC")
         self.assertEqual(enviado["cabeceras"]["Authorization"], "Token clave-de-prueba")
         for parametro in ("model=nova-3", "language=es", "diarize=true"):
@@ -125,6 +127,7 @@ class Pruebas(unittest.TestCase):
 
     def test_poner_nombres_despues_sin_volver_a_transcribir(self):
         cli.main([str(self.video)])
+        self.assertNotIn("keyterm", ServidorFalso.recibido["ruta"])
         ServidorFalso.recibido = {}
         guardado = self.carpeta / "vista.transcripcion.json"
         self.assertEqual(cli.main([str(guardado), "--nombres", "1=Magistrada, 2=Letrado actor"]), 0)

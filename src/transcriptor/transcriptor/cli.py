@@ -32,8 +32,10 @@ def main(argumentos: list[str] | None = None) -> int:
     analizador.add_argument("--idioma", default="es", help="idioma de la grabación (por defecto, es)")
     analizador.add_argument("--hablantes", type=int, help="número de personas que hablan, si se sabe (solo motor local)")
     analizador.add_argument("--nombres", default="", help='quién es cada hablante: "1=Magistrada,2=Letrado actor"')
+    analizador.add_argument("--terminos", default="",
+                            help='nombres propios y palabras del caso: "Construcciones Levante,Llorens"')
     analizador.add_argument("--realzar", action="store_true",
-                            help="nivela el volumen y quita zumbido; para grabaciones con voces lejanas")
+                            help="nivela el volumen y quita zumbido; puede confundir a dos hablantes, úsalo solo si faltan palabras")
     analizador.add_argument("--modelo", help="modelo del motor, si se quiere otro distinto del habitual")
     analizador.add_argument("--salida", type=Path, help="carpeta de resultados (por defecto, la del vídeo)")
     analizador.add_argument("--version", action="version", version=__version__)
@@ -93,17 +95,24 @@ def _transcribir(entrada: Path, opciones) -> Transcripcion:
                     f"en la carpeta {CARPETA_PROGRAMA}, con esta línea: DEEPGRAM_API_KEY=tu_clave"
                 )
             print(f"2/2  Enviando {megas:.0f} MB a Deepgram y esperando la transcripción…")
-            palabras, modelo, duracion = deepgram.transcribir(audio, clave, opciones.idioma, opciones.modelo)
+            palabras, modelo, duracion = deepgram.transcribir(
+                audio, clave, opciones.idioma, opciones.modelo, _lista(opciones.terminos)
+            )
         else:
             from .motores import local
 
             print("2/2  Transcribiendo en este ordenador (puede tardar bastante)…")
             palabras, modelo, duracion = local.transcribir(
-                audio, os.environ.get("HF_TOKEN"), opciones.idioma, opciones.modelo, opciones.hablantes
+                audio, os.environ.get("HF_TOKEN"), opciones.idioma, opciones.modelo, opciones.hablantes,
+                _lista(opciones.terminos),
             )
     if not palabras:
         raise ValueError("No se ha reconocido ninguna palabra. Comprueba que el vídeo tiene sonido.")
     return Transcripcion(entrada.name, opciones.motor, modelo, opciones.idioma, duracion, palabras)
+
+
+def _lista(texto: str) -> list[str]:
+    return [t.strip() for t in texto.split(",") if t.strip()]
 
 
 def _leer_nombres(texto: str) -> dict[str, str]:

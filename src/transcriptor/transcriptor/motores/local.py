@@ -26,6 +26,7 @@ def transcribir(
     idioma: str = "es",
     modelo: str | None = None,
     hablantes: int | None = None,
+    terminos: list[str] | None = None,
 ):
     """Devuelve (palabras, modelo usado, duración en segundos)."""
     try:
@@ -46,8 +47,9 @@ def transcribir(
     equipo = "cuda" if con_gpu else "cpu"
     sonido = whisperx.load_audio(str(audio))
 
+    opciones = {"hotwords": ", ".join(terminos)} if terminos else None
     reconocedor = whisperx.load_model(
-        modelo, equipo, compute_type="float16" if con_gpu else "int8", language=idioma
+        modelo, equipo, compute_type="float16" if con_gpu else "int8", language=idioma, asr_options=opciones
     )
     resultado = reconocedor.transcribe(sonido, batch_size=16 if con_gpu else 4, language=idioma)
     del reconocedor
