@@ -1,0 +1,65 @@
+# Transcriptor de vistas
+
+Convierte el vídeo de una vista (MP4, MKV y casi cualquier otro formato) en un Word con lo que se dice, quién lo dice y en qué minuto.
+
+- Identifica a cada hablante y permite ponerle nombre después (Magistrada, Letrado actor, Testigo…).
+- Resalta en amarillo las palabras en las que el sistema duda, para cotejarlas con la grabación.
+- Además del Word genera texto plano, subtítulos (.srt) y un .json con todos los datos.
+
+> [!WARNING]
+> Es una transcripción automática: sirve para trabajar y localizar pasajes, no sustituye a la grabación ni tiene valor de acta.
+
+## Dos motores
+
+| | `deepgram` | `local` |
+|---|---|---|
+| Dónde se procesa | En los servidores de Deepgram | En tu ordenador; nada sale de él |
+| Qué necesita | Una clave de Deepgram (de pago por minuto) | Tarjeta gráfica NVIDIA recomendada y unos 6 GB de modelos |
+| Tecnología | Nova-3 | [WhisperX](https://github.com/m-bain/whisperX): Whisper large-v3 y pyannote, de código abierto |
+
+> [!IMPORTANT]
+> Con el motor `deepgram` la grabación se envía a un tercero. Una vista contiene datos personales de las partes y de los testigos: valora antes si puedes hacerlo y con qué garantías. Con el motor `local` ese problema no existe.
+
+## Uso en Windows
+
+1. Instala [Python](https://www.python.org/downloads/) marcando la casilla «Add python.exe to PATH».
+2. En esta carpeta, copia `.env.ejemplo` con el nombre `.env` y escribe tu clave de Deepgram.
+3. Arrastra el vídeo sobre **Transcribir.cmd**. Los documentos aparecen junto al vídeo.
+
+## Uso desde la terminal
+
+```bash
+pip install ./src/transcriptor
+```
+
+```bash
+transcriptor vista.mkv
+```
+
+Al terminar muestra la primera frase de cada hablante para reconocerlos. Para ponerles nombre no hace falta transcribir otra vez; se le pasa el .json:
+
+```bash
+transcriptor vista.transcripcion.json --nombres "1=Magistrada,2=Letrado actor,3=Testigo"
+```
+
+Opciones útiles:
+
+- `--realzar`: nivela el volumen y quita zumbido. Pruébalo si hay voces lejanas o muy bajas.
+- `--motor local`: usa el motor de código abierto.
+- `--hablantes 5`: número de personas que hablan, si se sabe (solo motor local).
+
+### Motor local
+
+```bash
+pip install "./src/transcriptor[local]"
+```
+
+La identificación de hablantes usa el modelo `pyannote/speaker-diarization-community-1`: hay que aceptar sus condiciones en Hugging Face con una cuenta gratuita, crear un token de lectura y escribirlo en `.env` como `HF_TOKEN`.
+
+## Pruebas
+
+```bash
+python -m unittest discover tests/transcriptor
+```
+
+Licencia [AGPL-3.0](../../LICENSE).

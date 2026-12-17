@@ -15,3 +15,10 @@ src/FirmaWord/Recursos/
 
 # Cachés de herramientas locales
 .impeccable/
+
+# Transcriptor: claves y resultados, nunca se publican
+.env
+*.transcripcion.*
+__pycache__/
+*.egg-info/
+build/

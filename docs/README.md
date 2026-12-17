@@ -30,4 +30,10 @@ Copy-Item src\FirmaWord.Boton\bin\Release\net48\FirmaWordBoton.dll paquete\
 
 Licencia [AGPL-3.0](../LICENSE). La firma usa [iText](https://itextpdf.com), también AGPL.
 
+## Transcriptor de vistas
+
+**Del vídeo de la vista a un Word con quién dice qué y en qué minuto.** Acepta MP4 y MKV, identifica a cada hablante y resalta las palabras dudosas para cotejarlas con la grabación. Funciona con Deepgram o, sin que la grabación salga del ordenador, con un motor de código abierto. En desarrollo.
+
+Instrucciones: [src/transcriptor](../src/transcriptor/README.md)
+
 <a href="https://tacticalegal.pro"><img src="img/pie.png" alt="Una iniciativa de Táctica Legal, abogados · tacticalegal.pro · asistentelegal.si" width="100%"></a>
