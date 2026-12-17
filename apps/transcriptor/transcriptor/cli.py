@@ -26,9 +26,14 @@ def main(argumentos: list[str] | None = None) -> int:
         "Si se le pasa el .json de una transcripción ya hecha, vuelve a generar "
         "los documentos sin transcribir de nuevo (útil para poner nombres).",
     )
-    analizador.add_argument("entrada", type=Path, help="vídeo o audio, o el .json de una transcripción anterior")
+    analizador.add_argument("entradas", type=Path, nargs="+", metavar="entrada",
+                            help="uno o varios vídeos o audios, o el .json de una transcripción anterior")
     analizador.add_argument("--motor", choices=MOTORES, default="deepgram",
                             help="deepgram: en la nube. local: código abierto, en este ordenador")
+    analizador.add_argument("--servidor", choices=("eu", "us"), default="eu",
+                            help="servidor de Deepgram: eu (Unión Europea, por defecto) o us")
+    analizador.add_argument("--permitir-mejora", action="store_true",
+                            help="no excluir la grabación del programa de mejora de modelos de Deepgram")
     analizador.add_argument("--idioma", default="es", help="idioma de la grabación (por defecto, es)")
     analizador.add_argument("--hablantes", type=int, help="número de personas que hablan, si se sabe (solo motor local)")
     analizador.add_argument("--nombres", default="", help='quién es cada hablante: "1=Magistrada,2=Letrado actor"')
@@ -45,15 +50,22 @@ def main(argumentos: list[str] | None = None) -> int:
     analizador.add_argument("--version", action="version", version=__version__)
     opciones = analizador.parse_args(argumentos)
 
-    try:
-        return _ejecutar(opciones)
-    except (ErrorAudio, ErrorDeepgram, ErrorLocal, ValueError) as error:
-        print(f"\nError: {error}", file=sys.stderr)
+    if len(opciones.entradas) > 1 and (opciones.nombres or opciones.corregir or opciones.unir):
+        print("Error: --nombres, --corregir y --unir se aplican a una sola transcripción cada vez.", file=sys.stderr)
         return 1
+    fallos = 0
+    for numero, entrada in enumerate(opciones.entradas, 1):
+        if len(opciones.entradas) > 1:
+            print(f"\n=== {numero} de {len(opciones.entradas)}: {entrada.name} ===")
+        try:
+            _ejecutar(entrada, opciones)
+        except (ErrorAudio, ErrorDeepgram, ErrorLocal, ValueError) as error:
+            print(f"\nError con «{entrada.name}»: {error}", file=sys.stderr)
+            fallos += 1
+    return 1 if fallos else 0
 
 
-def _ejecutar(opciones) -> int:
-    entrada: Path = opciones.entrada
+def _ejecutar(entrada: Path, opciones) -> int:
     if not entrada.is_file():
         raise ValueError(f"No existe el archivo «{entrada}».")
     carpeta = opciones.salida or entrada.parent
@@ -99,10 +111,15 @@ def _transcribir(entrada: Path, opciones) -> Transcripcion:
                     "Falta la clave de Deepgram. Escríbela en un archivo llamado .env, "
                     f"en la carpeta {CARPETA_PROGRAMA}, con esta línea: DEEPGRAM_API_KEY=tu_clave"
                 )
-            print(f"2/2  Enviando {megas:.0f} MB a Deepgram y esperando la transcripción…")
+            donde = "la UE" if opciones.servidor == "eu" else "EE. UU."
+            print(f"2/2  Enviando {megas:.0f} MB a Deepgram ({donde}) y esperando la transcripción…")
             palabras, modelo, duracion = deepgram.transcribir(
-                audio, clave, opciones.idioma, opciones.modelo, _lista(opciones.terminos)
+                audio, clave, opciones.idioma, opciones.modelo, _lista(opciones.terminos),
+                opciones.servidor, not opciones.permitir_mejora,
             )
+            modelo += f", servidor {opciones.servidor.upper()}"
+            if not opciones.permitir_mejora:
+                modelo += ", excluida del programa de mejora"
         else:
             from .motores import local
 

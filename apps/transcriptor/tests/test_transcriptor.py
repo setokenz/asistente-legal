@@ -108,7 +108,7 @@ class Pruebas(unittest.TestCase):
         self.assertIn("keyterm=Construcciones+Levante&keyterm=Llorens", enviado["ruta"])
         self.assertEqual(enviado["inicio"], b"fLaC")
         self.assertEqual(enviado["cabeceras"]["Authorization"], "Token clave-de-prueba")
-        for parametro in ("model=nova-3", "language=es", "diarize=true"):
+        for parametro in ("model=nova-3", "language=es", "diarize=true", "mip_opt_out=true"):
             self.assertIn(parametro, enviado["ruta"])
 
         base = lambda ext: self.carpeta / f"vista.transcripcion.{ext}"
@@ -134,6 +134,39 @@ class Pruebas(unittest.TestCase):
         self.assertEqual(ServidorFalso.recibido, {})
         self.assertIn("Letrado actor:", guardado.with_suffix(".txt").read_text(encoding="utf-8"))
         self.assertEqual(Transcripcion.cargar(guardado).nombres, {"1": "Magistrada", "2": "Letrado actor"})
+
+    def test_servidor_europeo_por_defecto(self):
+        self.assertEqual(deepgram.SERVIDORES["eu"], "https://api.eu.deepgram.com/v1/listen")
+        url_prueba = os.environ.pop("TRANSCRIPTOR_DEEPGRAM_URL")
+        try:
+            pedidas = []
+            original = deepgram.urllib.request.urlopen
+            deepgram.urllib.request.urlopen = lambda peticion, timeout: pedidas.append(peticion.full_url) or 1/0
+            with self.assertRaises(ZeroDivisionError):
+                deepgram.transcribir(extraer(self.video, self.carpeta / "c.flac"), "x")
+            with self.assertRaises(ZeroDivisionError):
+                deepgram.transcribir(extraer(self.video, self.carpeta / "c.flac"), "x", servidor="us",
+                                     excluir_mejora=False)
+        finally:
+            deepgram.urllib.request.urlopen = original
+            os.environ["TRANSCRIPTOR_DEEPGRAM_URL"] = url_prueba
+        self.assertTrue(pedidas[0].startswith("https://api.eu.deepgram.com/v1/listen?"))
+        self.assertIn("mip_opt_out=true", pedidas[0])
+        self.assertTrue(pedidas[1].startswith("https://api.deepgram.com/v1/listen?"))
+        self.assertNotIn("mip_opt_out", pedidas[1])
+
+    def test_varios_videos_de_una_vez(self):
+        segundo = self.carpeta / "vista_parte2.mkv"
+        segundo.write_bytes(self.video.read_bytes())
+        self.assertEqual(cli.main([str(self.video), str(segundo)]), 0)
+        self.assertTrue((self.carpeta / "vista_parte2.transcripcion.docx").exists())
+        doc = Document(str(self.carpeta / "vista_parte2.transcripcion.docx"))
+        self.assertIn("servidor EU, excluida del programa de mejora", "\n".join(p.text for p in doc.paragraphs))
+        # Si uno falla, sigue con el resto y lo dice al final.
+        roto = self.carpeta / "roto2.mkv"
+        roto.write_text("no es un vídeo")
+        self.assertEqual(cli.main([str(roto), str(segundo)]), 1)
+        self.assertEqual(cli.main([str(self.video), str(segundo), "--nombres", "1=X"]), 1)
 
     def test_clave_incorrecta_se_explica(self):
         ServidorFalso.codigo = 401

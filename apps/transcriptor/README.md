@@ -17,18 +17,20 @@ The app's interface is in Spanish.
 
 | | `deepgram` | `local` |
 | --- | --- | --- |
-| Where audio is processed | Deepgram's servers | Your computer; nothing leaves it |
+| Where audio is processed | Deepgram's EU servers (`api.eu.deepgram.com`) | Your computer; nothing leaves it |
 | What it needs | A Deepgram API key (pay per minute) | An NVIDIA graphics card is recommended, plus about 6 GB of models |
 | Technology | Nova-3 | [WhisperX](https://github.com/m-bain/whisperX): Whisper large-v3 and pyannote, open source |
 
+By default every request is also opted out of Deepgram's Model Improvement Program (`mip_opt_out=true`), in which requests otherwise take part. Deepgram warns that opting out may raise the price per minute. `--permitir-mejora` turns the opt-out off and `--servidor us` uses the US servers.
+
 > [!IMPORTANT]
-> With the `deepgram` engine the recording is sent to a third party. A hearing contains personal data of the parties and witnesses: decide whether you may do that, and under what safeguards, before you do. The `local` engine avoids the issue.
+> With the `deepgram` engine the recording is sent to a third party, a US company even when processing happens in the EU. A hearing contains personal data of the parties and witnesses: decide whether you may do that, and under what safeguards, before you do. The `local` engine avoids the issue.
 
 ### Use on Windows
 
 1. Install [Python](https://www.python.org/downloads/), ticking «Add python.exe to PATH».
 2. In this folder, copy `.env.ejemplo` to a file named `.env` and write your Deepgram key in it.
-3. Drag the video onto **Transcribir.cmd**. The documents appear next to the video.
+3. Drag the video onto **Transcribir.cmd**. You can drag several videos at once (for example, the parts of one hearing); each gets its own documents, next to the video.
 
 ### Use from the command line
 
@@ -40,7 +42,7 @@ pip install ./apps/transcriptor
 transcriptor vista.mkv --terminos "Construcciones Levante,Llorens,Ferrer"
 ```
 
-When it finishes it shows each speaker's first sentence so you can tell them apart. Everything after that works on the .json, with no new transcription and no new cost:
+Several files can be given at once. When it finishes it shows each speaker's first sentence so you can tell them apart. Everything after that works on the .json, with no new transcription and no new cost:
 
 ```bash
 transcriptor vista.transcripcion.json --nombres "1=Magistrada,2=Letrado actor,3=Testigo"
