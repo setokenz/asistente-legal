@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace FirmaWord;
+namespace FastSign;
 
 public partial class App : Application
 {

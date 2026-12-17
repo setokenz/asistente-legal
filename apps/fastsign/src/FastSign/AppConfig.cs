@@ -1,12 +1,9 @@
 using System.IO;
 using System.Text.Json;
 
-namespace FirmaWord;
+namespace FastSign;
 
-/// <summary>
-/// Ajustes del firmador. Se guardan en %APPDATA%\FirmaWord\config.json: la carpeta conserva el nombre
-/// anterior del programa (hoy FastSign) para que una actualización no pierda la configuración.
-/// </summary>
+/// <summary>Ajustes del firmador. Se guardan en %APPDATA%\FastSign\config.json.</summary>
 public sealed class AppConfig
 {
     /// <summary>Texto que debe aparecer en el titular del certificado. Vacío = cualquier titular.</summary>
@@ -62,6 +59,10 @@ public sealed class AppConfig
     }
 
     public static string CarpetaDatos => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FastSign");
+
+    /// <summary>Carpeta de datos de cuando el programa se llamaba FirmaWord.</summary>
+    private static string CarpetaDatosAnterior => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FirmaWord");
 
     /// <summary>Texto de la firma. Admite {nombre} (sin NIF), {nif}, {emisor} y {fecha}.</summary>
@@ -105,6 +106,7 @@ public sealed class AppConfig
     {
         try
         {
+            if (!File.Exists(Ruta)) TraerDeFirmaWord();
             if (File.Exists(Ruta))
                 return JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(Ruta)) ?? new AppConfig();
         }
@@ -115,6 +117,33 @@ public sealed class AppConfig
         var nuevo = new AppConfig();
         nuevo.Guardar();
         return nuevo;
+    }
+
+    /// <summary>
+    /// La primera vez tras actualizar desde FirmaWord, copia su configuración y su imagen de firma
+    /// a la carpeta nueva. La carpeta antigua no se toca.
+    /// </summary>
+    private static void TraerDeFirmaWord()
+    {
+        string anterior = Path.Combine(CarpetaDatosAnterior, "config.json");
+        if (!File.Exists(anterior)) return;
+
+        Directory.CreateDirectory(CarpetaDatos);
+        foreach (string archivo in Directory.GetFiles(CarpetaDatosAnterior))
+        {
+            string copiado = Path.Combine(CarpetaDatos, Path.GetFileName(archivo));
+            if (!File.Exists(copiado)) File.Copy(archivo, copiado);
+        }
+
+        // La imagen se guardaba con su ruta completa: hay que apuntarla a la copia nueva.
+        var cfg = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(Ruta));
+        if (cfg is null || string.IsNullOrWhiteSpace(cfg.ImagenFirma)) return;
+        string copia = Path.Combine(CarpetaDatos, Path.GetFileName(cfg.ImagenFirma));
+        if (cfg.ImagenFirma.StartsWith(CarpetaDatosAnterior, StringComparison.OrdinalIgnoreCase) && File.Exists(copia))
+        {
+            cfg.ImagenFirma = copia;
+            cfg.Guardar();
+        }
     }
 
     public void Guardar()

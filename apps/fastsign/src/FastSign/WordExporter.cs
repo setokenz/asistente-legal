@@ -1,7 +1,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace FirmaWord;
+namespace FastSign;
 
 /// <summary>Exporta a PDF el documento activo del Word que ya está abierto.</summary>
 public static class WordExporter
@@ -39,7 +39,7 @@ public static class WordExporter
         {
             string nombre = Path.GetFileNameWithoutExtension((string)doc.Name);
 
-            string carpeta = Path.Combine(Path.GetTempPath(), "FirmaWord");
+            string carpeta = Path.Combine(Path.GetTempPath(), "FastSign");
             Directory.CreateDirectory(carpeta);
             string rutaPdf = Path.Combine(carpeta, LimpiarNombre(nombre) + ".pdf");
 

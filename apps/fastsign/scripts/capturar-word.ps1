@@ -22,7 +22,7 @@ try {
     $word.Visible = $true
     $word.WindowState = 1          # maximizada, para que quepa toda la cinta
     $doc = $word.Documents.Add()
-    $complemento = $word.COMAddIns | Where-Object { $_.ProgId -eq 'FirmaWord.Boton' }
+    $complemento = $word.COMAddIns | Where-Object { $_.ProgId -eq 'FastSign.Boton' }
     "RESULTADO: complemento cargado = $($complemento.Connect)"
     $word.Activate()
     Start-Sleep 4

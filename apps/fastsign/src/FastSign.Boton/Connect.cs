@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace FirmaWord.Boton
+namespace FastSign.Boton
 {
     // Interfaces estándar de los complementos de Office, declaradas aquí para no depender
     // de las bibliotecas de interoperabilidad de Office.
@@ -42,16 +42,16 @@ namespace FirmaWord.Boton
 
     /// <summary>Añade a la pestaña Inicio de Word el botón que abre el firmador.</summary>
     [ComVisible(true)]
-    [Guid("7E2C4B1A-9D3F-4C58-A6E1-5B0F8D2C7A94")]
-    [ProgId("FirmaWord.Boton")]
+    [Guid("C26E6D75-9572-4B06-945A-8DFAB06737B5")]
+    [ProgId("FastSign.Boton")]
     [ClassInterface(ClassInterfaceType.AutoDispatch)]
     public class Connect : IDTExtensibility2, IRibbonExtensibility
     {
         private const string Cinta =
             "<customUI xmlns='http://schemas.microsoft.com/office/2009/07/customui'>" +
             "<ribbon><tabs><tab idMso='TabHome'>" +
-            "<group id='FirmaWordGrupo' label='FastSign'>" +
-            "<button id='FirmaWordBoton' label='Firmar PDF' size='large' getImage='ObtenerImagen' " +
+            "<group id='FastSignGrupo' label='FastSign'>" +
+            "<button id='FastSignBoton' label='Firmar PDF' size='large' getImage='ObtenerImagen' " +
             "onAction='AlFirmar' screentip='Revisar y firmar' " +
             "supertip='Convierte este documento a PDF con sus fuentes, lo muestra para revisarlo " +
             "y lo firma con tu certificado digital. El PDF firmado se guarda en Descargas. " +
@@ -84,7 +84,7 @@ namespace FirmaWord.Boton
             try
             {
                 string carpeta = Path.GetDirectoryName(new Uri(typeof(Connect).Assembly.CodeBase).LocalPath);
-                string firmador = Path.Combine(carpeta, "FirmaWord.exe");
+                string firmador = Path.Combine(carpeta, "FastSign.exe");
                 if (!File.Exists(firmador))
                     throw new FileNotFoundException("No se encuentra el firmador en " + firmador);
                 Process.Start(new ProcessStartInfo(firmador) { UseShellExecute = false, WorkingDirectory = carpeta });

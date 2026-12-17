@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 
-namespace FirmaWord;
+namespace FastSign;
 
 /// <summary>Compone el texto visible de la firma a partir de la plantilla y del certificado.</summary>
 public static partial class TextoSello

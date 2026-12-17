@@ -4,7 +4,7 @@ using Windows.Data.Pdf;
 using Windows.Storage;
 using Windows.Storage.Streams;
 
-namespace FirmaWord;
+namespace FastSign;
 
 /// <summary>Una página renderizada, con su tamaño real en puntos PDF.</summary>
 public sealed record PaginaPdf(BitmapSource Imagen, double AnchoPt, double AltoPt);

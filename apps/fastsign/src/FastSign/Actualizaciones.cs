@@ -2,7 +2,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
 
-namespace FirmaWord;
+namespace FastSign;
 
 /// <summary>Versión publicada más reciente que la instalada.</summary>
 public sealed record VersionNueva(string Numero, string Enlace);
@@ -65,11 +65,15 @@ public static class Actualizaciones
         return publicada is not null && publicada > Normalizar(instalada.ToString())!;
     }
 
-    /// <summary>Convierte «v1.1», «1.1.0» o «1.1.0.0» en una versión comparable de tres números.</summary>
+    /// <summary>Convierte «v1.1», «fastsign-v1.2», «1.1.0» o «1.1.0.0» en una versión comparable de tres números.</summary>
     private static Version? Normalizar(string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto)) return null;
-        texto = texto.Trim().TrimStart('v', 'V');
+        // Admite un prefijo delante del número, como «fastsign-v1.2».
+        texto = texto.Trim();
+        int primerDigito = texto.IndexOfAny("0123456789".ToCharArray());
+        if (primerDigito < 0) return null;
+        texto = texto[primerDigito..];
         if (!Version.TryParse(texto.Contains('.') ? texto : texto + ".0", out var v)) return null;
         return new Version(v.Major, v.Minor, Math.Max(0, v.Build));
     }

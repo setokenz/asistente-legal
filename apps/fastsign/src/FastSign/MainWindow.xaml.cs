@@ -8,7 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace FirmaWord;
+namespace FastSign;
 
 public partial class MainWindow : Window
 {

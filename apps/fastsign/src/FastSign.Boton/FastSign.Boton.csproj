@@ -5,8 +5,8 @@
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <PlatformTarget>AnyCPU</PlatformTarget>
-    <AssemblyName>FirmaWordBoton</AssemblyName>
-    <RootNamespace>FirmaWord.Boton</RootNamespace>
+    <AssemblyName>FastSignBoton</AssemblyName>
+    <RootNamespace>FastSign.Boton</RootNamespace>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
   </PropertyGroup>

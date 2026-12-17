@@ -6,8 +6,8 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>FirmaWord</AssemblyName>
-    <RootNamespace>FirmaWord</RootNamespace>
+    <AssemblyName>FastSign</AssemblyName>
+    <RootNamespace>FastSign</RootNamespace>
     <Version>1.2.0</Version>
   </PropertyGroup>
 

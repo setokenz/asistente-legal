@@ -1,4 +1,4 @@
-<a href="https://asistentelegal.si/fastsign/"><img src="img/banner-fastsign.png" alt="FastSign: the fastest way to e-sign a Word document" width="100%"></a>
+<a href="https://asistentelegal.si/fastsign/"><img src="docs/img/banner-fastsign.png" alt="FastSign: the fastest way to e-sign a Word document" width="100%"></a>
 
 ## FastSign
 
@@ -10,7 +10,7 @@ Three clicks, from Word to a signed PDF:
 2. Click where the signature goes.
 3. Click **Firmar y guardar**. The signed PDF is saved to your Downloads folder.
 
-<a href="https://github.com/setokenz/asistente-legal/releases/latest/download/FirmaWord-windows-x64.zip"><img src="img/download-fastsign.png" alt="Download FastSign" width="270"></a>
+<a href="https://github.com/setokenz/asistente-legal/releases/latest/download/FastSign-windows-x64.zip"><img src="docs/img/download-fastsign.png" alt="Download FastSign" width="270"></a>
 
 ### Features
 
@@ -21,7 +21,9 @@ Three clicks, from Word to a signed PDF:
 - **Jump to the end.** A toolbar button (or the End key) takes you to the last page, where signatures usually go.
 - **Your signature, your way.** Optional signature image and editable text, with `{nombre}`, `{fecha}`, `{nif}` and `{emisor}` placeholders.
 
-The app's interface is in Spanish. FastSign was previously called FirmaWord, and some file and folder names still use that name so that existing installations keep working.
+The app's interface is in Spanish.
+
+FastSign was previously called FirmaWord. If FirmaWord is installed, the installer removes it first and FastSign picks up its settings (certificate, signature image and text) the first time it opens.
 
 ### Install
 
@@ -36,17 +38,23 @@ A step-by-step walkthrough (in Spanish): [asistentelegal.si/fastsign](https://as
 
 ### For developers
 
-You need the .NET 10 SDK. With Word closed:
+You need the .NET 10 SDK. From `apps\fastsign`, with Word closed:
 
 ```powershell
-dotnet publish src\FirmaWord\FirmaWord.csproj -c Release -r win-x64 --self-contained true -o paquete
-dotnet build src\FirmaWord.Boton\FirmaWord.Boton.csproj -c Release
-Copy-Item src\FirmaWord.Boton\bin\Release\net48\FirmaWordBoton.dll paquete\
+dotnet publish src\FastSign\FastSign.csproj -c Release -r win-x64 --self-contained true -o paquete
+dotnet build src\FastSign.Boton\FastSign.Boton.csproj -c Release
+Copy-Item src\FastSign.Boton\bin\Release\net48\FastSignBoton.dll paquete\
 .\scripts\instalar.ps1 -Origen .\paquete
+```
+
+The end-to-end tests need Windows and Word:
+
+```powershell
+dotnet run --project tests\FastSign.Pruebas
 ```
 
 ### License
 
-[AGPL-3.0](../LICENSE). Signing uses [iText](https://itextpdf.com), which is also AGPL.
+[AGPL-3.0](../../LICENSE). Signing uses [iText](https://itextpdf.com), which is also AGPL.
 
 FastSign is a courtesy tool from [Táctica Legal](https://tacticalegal.pro), a Spanish law firm, and part of [Asistente Legal](https://asistentelegal.si): apps made by lawyers for everyday legal work.

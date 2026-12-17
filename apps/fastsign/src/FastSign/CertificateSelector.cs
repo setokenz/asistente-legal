@@ -1,6 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 
-namespace FirmaWord;
+namespace FastSign;
 
 /// <summary>Un certificado candidato, con el texto que se muestra en el desplegable.</summary>
 public sealed record Candidato(X509Certificate2 Certificado, string Emisor)

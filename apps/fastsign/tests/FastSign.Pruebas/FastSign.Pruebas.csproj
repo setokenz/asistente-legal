@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\FirmaWord\FirmaWord.csproj" />
+    <ProjectReference Include="..\..\src\FastSign\FastSign.csproj" />
   </ItemGroup>
 
 </Project>

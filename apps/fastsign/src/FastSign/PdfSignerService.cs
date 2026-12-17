@@ -14,7 +14,7 @@ using iText.Kernel.Pdf.Canvas;
 using iText.Signatures;
 using Org.BouncyCastle.X509;
 
-namespace FirmaWord;
+namespace FastSign;
 
 /// <summary>Posición de la firma visible, en puntos PDF con origen abajo a la izquierda.</summary>
 public sealed record PosicionFirma(int Pagina, float X, float Y, float Ancho, float Alto);

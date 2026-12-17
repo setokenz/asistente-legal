@@ -1,5 +1,5 @@
 # Comprueba que el firmador, lanzado sobre un Word abierto, termina del todo al cerrar su ventana.
-# Uso: .\probar-cierre.ps1 -Exe <ruta a FirmaWord.exe>
+# Uso: .\probar-cierre.ps1 -Exe <ruta a FastSign.exe>
 param([Parameter(Mandatory)] [string] $Exe)
 $ErrorActionPreference = 'Stop'
 if (Get-Process WINWORD -ErrorAction SilentlyContinue) { throw 'Cierra Word antes de la prueba.' }

@@ -4,7 +4,7 @@ if (Get-Process WINWORD -ErrorAction SilentlyContinue) { throw 'Cierra Word ante
 
 $word = New-Object -ComObject Word.Application
 try {
-    $complemento = $word.COMAddIns | Where-Object { $_.ProgId -eq 'FirmaWord.Boton' }
+    $complemento = $word.COMAddIns | Where-Object { $_.ProgId -eq 'FastSign.Boton' }
     if (-not $complemento) { 'RESULTADO: Word no ve el complemento' }
     else { "RESULTADO: complemento visto por Word, cargado = $($complemento.Connect)" }
 }

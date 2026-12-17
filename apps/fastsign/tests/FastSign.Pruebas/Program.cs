@@ -3,7 +3,7 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using FirmaWord;
+using FastSign;
 using iText.Kernel.Pdf;
 using iText.Signatures;
 
@@ -20,6 +20,7 @@ var v11 = new Version(1, 1, 0, 0); // Una instalación antigua ve la 1.2 como nu
 Comprobar("Versión nueva: v1.2 es posterior a 1.1", Actualizaciones.EsMasNueva("v1.2", v11));
 Comprobar("Versión nueva: 1.1.1 es posterior a 1.1", Actualizaciones.EsMasNueva("1.1.1", v11));
 Comprobar("Versión nueva: v2 es posterior a 1.1", Actualizaciones.EsMasNueva("v2", v11));
+Comprobar("Versión nueva: fastsign-v1.2 es posterior a 1.1", Actualizaciones.EsMasNueva("fastsign-v1.2", v11));
 Comprobar("Sin aviso: v1.1 es la misma", !Actualizaciones.EsMasNueva("v1.1", v11));
 Comprobar("Sin aviso: v1.0 es anterior", !Actualizaciones.EsMasNueva("v1.0", v11));
 Comprobar("Sin aviso: etiqueta vacía o rara", !Actualizaciones.EsMasNueva("", v11) &&
