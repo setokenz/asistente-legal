@@ -23,6 +23,17 @@ public static partial class TextoSello
         .Replace("{emisor}", cert.GetNameInfo(X509NameType.SimpleName, true))
         .Replace("{fecha}", DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
 
+    /// <summary>
+    /// Texto de la rúbrica del margen: el de la firma en una sola línea, más el número de página.
+    /// </summary>
+    public static string Rubrica(string plantilla, X509Certificate2? cert, int pagina, int total)
+    {
+        string texto = cert is null ? plantilla : Componer(plantilla, cert);
+        var lineas = texto.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string unaLinea = string.Join(" ", lineas);
+        return (unaLinea.Length == 0 ? "" : unaLinea + " · ") + $"Página {pagina} de {total}";
+    }
+
     /// <summary>Nombre y apellidos del titular, sin el NIF que los certificados añaden al nombre.</summary>
     public static string NombreSinNif(X509Certificate2 cert)
     {

@@ -18,8 +18,9 @@ public partial class MainWindow : Window
     private static readonly Guid CarpetaDescargas = new("374DE290-123F-4565-9164-39C4925E467B");
     // Paleta corporativa (la misma que App.xaml).
     private static readonly Color Acento = Color.FromRgb(0x1E, 0x5A, 0x66);
-    private static readonly Color Linea = Color.FromRgb(0xD9, 0xDE, 0xDF);
-    private static readonly Color Grafito = Color.FromRgb(0x55, 0x52, 0x4B);
+    private static readonly Color Tenue = Color.FromRgb(0x6E, 0x6E, 0x73);
+    private static readonly Color Verde = Color.FromRgb(0x2E, 0x9E, 0x5B);
+    private static readonly double[] NivelesZoom = { 0.5, 0.67, 0.8, 1.0, 1.25, 1.5 };
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
     private static extern string SHGetKnownFolderPath(
@@ -27,6 +28,9 @@ public partial class MainWindow : Window
 
     private readonly AppConfig _cfg = AppConfig.Cargar();
     private readonly List<Canvas> _lienzos = new();
+    // Vista previa de la rúbrica del margen, una por página (solo con «Todas las páginas»).
+    private readonly List<StackPanel> _rubricas = new();
+    private int _zoom = Array.IndexOf(NivelesZoom, 1.0);
     private List<PaginaPdf> _paginas = new();
 
     // Recuadro que se mueve sobre la página y enseña cómo quedará la firma.
@@ -64,6 +68,7 @@ public partial class MainWindow : Window
             Background = new SolidColorBrush(Color.FromArgb(0x1A, Acento.R, Acento.G, Acento.B)),
             BorderBrush = new SolidColorBrush(Acento),
             BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(5),
             IsHitTestVisible = false,
             Child = rejilla
         };
@@ -144,10 +149,16 @@ public partial class MainWindow : Window
                 (_rutaPdf, _nombre) = await Task.Run(() => WordExporter.ExportarDocumentoActivo(_cfg.PdfA));
             }
 
-            NombreDocumento.Text = _nombre;
-            NombreDocumento.ToolTip = _nombre;
             _paginas = await PdfPageRenderer.RenderizarAsync(_rutaPdf, Escala * 1.6);
+            NombreDocumento.Text = _paginas.Count == 1 ? $"{_nombre} · 1 página" : $"{_nombre} · {_paginas.Count} páginas";
+            NombreDocumento.ToolTip = _nombre;
             MostrarPaginas();
+            Barra.Visibility = Visibility.Visible;
+
+            // Con una sola página no hay nada que rubricar.
+            OpcionTodas.IsEnabled = _paginas.Count > 1;
+            OpcionTodas.IsChecked = _paginas.Count > 1 && _cfg.FirmarTodasLasPaginas;
+            OpcionUnaPagina.IsChecked = OpcionTodas.IsChecked != true;
 
             // La casilla sale marcada según la configuración; desmarcarla solo afecta a esta firma.
             CasillaImagen.IsChecked = _vistaImagen.Source is not null && _cfg.IncluirImagen;
@@ -155,7 +166,12 @@ public partial class MainWindow : Window
 
             CargarCertificados();
             ActualizarVistaPrevia();
+            ActualizarAlcance();
             MostrarAviso(false, "Haz clic en el punto del documento donde quieras insertar la firma");
+
+            // La firma suele ir al final: el documento se abre ya en la última página.
+            if (_cfg.AbrirAlFinal && _paginas.Count > 1)
+                _ = Dispatcher.BeginInvoke(new Action(Visor.ScrollToEnd), System.Windows.Threading.DispatcherPriority.Loaded);
             _ = ComprobarVersionNuevaAsync();
         }
         catch (Exception ex)
@@ -195,23 +211,98 @@ public partial class MainWindow : Window
             lienzo.MouseLeftButtonDown += AlPulsarPagina;
             _lienzos.Add(lienzo);
 
-            // Página con un borde fino, sin sombras.
-            Paginas.Children.Add(new Border
+            var rubrica = CrearRubrica();
+            lienzo.Children.Add(rubrica);
+            _rubricas.Add(rubrica);
+
+            // La sombra va en un rectángulo aparte, detrás, para no difuminar la página.
+            var hoja = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            hoja.Children.Add(new Border
             {
-                BorderBrush = new SolidColorBrush(Linea),
-                BorderThickness = new Thickness(1),
-                Margin = new Thickness(0, 0, 0, 8),
-                Child = lienzo
+                Background = Brushes.White,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                    { BlurRadius = 28, ShadowDepth = 6, Direction = 270, Opacity = 0.14 }
             });
+            hoja.Children.Add(lienzo);
+            Paginas.Children.Add(hoja);
             Paginas.Children.Add(new TextBlock
             {
                 Text = $"Página {i + 1} de {_paginas.Count}",
                 FontSize = 12,
-                Foreground = new SolidColorBrush(Grafito),
+                Foreground = new SolidColorBrush(Tenue),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 20)
+                Margin = new Thickness(0, 0, 0, 22)
             });
         }
+    }
+
+    /// <summary>Rúbrica del margen izquierdo, girada para leerse de abajo arriba, como en el PDF.</summary>
+    private StackPanel CrearRubrica()
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutTransform = new RotateTransform(-90),
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed
+        };
+        panel.Children.Add(new Image
+        {
+            Height = PdfSignerService.AltoImagenRubrica * Escala,
+            MaxWidth = PdfSignerService.AnchoMaximoImagenRubrica * Escala,
+            Stretch = Stretch.Uniform,
+            Margin = new Thickness(0, 0, PdfSignerService.SeparacionRubrica * Escala, 0)
+        });
+        panel.Children.Add(new TextBlock
+        {
+            FontFamily = new FontFamily("Arial"),
+            FontSize = PdfSignerService.LetraRubrica * Escala,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x40, 0x40, 0x40)),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        return panel;
+    }
+
+    // --- Navegación por el documento --------------------------------------------------
+
+    private void AlIrAlInicio(object sender, RoutedEventArgs e) => Visor.ScrollToHome();
+    private void AlIrAlFinal(object sender, RoutedEventArgs e) => Visor.ScrollToEnd();
+
+    /// <summary>Inicio y Fin llevan al principio y al final, salvo mientras se escribe el texto.</summary>
+    private void AlPulsarTecla(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBox or ComboBox or ComboBoxItem) return;
+        if (e.Key == Key.End) { Visor.ScrollToEnd(); e.Handled = true; }
+        else if (e.Key == Key.Home) { Visor.ScrollToHome(); e.Handled = true; }
+    }
+
+    /// <summary>Actualiza «Página X de N» con la página que ocupa el centro de la vista.</summary>
+    private void AlDesplazar(object sender, ScrollChangedEventArgs e)
+    {
+        if (_lienzos.Count == 0) return;
+        double centro = Visor.ViewportHeight / 2;
+        int actual = _lienzos.Count - 1;
+        for (int i = 0; i < _lienzos.Count; i++)
+        {
+            // Borde inferior de la página, en coordenadas de la vista.
+            double fin = _lienzos[i].TranslatePoint(new Point(0, _lienzos[i].Height), Visor).Y;
+            if (fin >= centro) { actual = i; break; }
+        }
+        IndicadorPagina.Text = $"Página {actual + 1} de {_lienzos.Count}";
+    }
+
+    private void AlAlejar(object sender, RoutedEventArgs e) => CambiarZoom(_zoom - 1);
+    private void AlAcercar(object sender, RoutedEventArgs e) => CambiarZoom(_zoom + 1);
+
+    /// <summary>Amplía o reduce las páginas. La firma se sigue midiendo sobre la página, no sobre la pantalla.</summary>
+    private void CambiarZoom(int nivel)
+    {
+        _zoom = Math.Clamp(nivel, 0, NivelesZoom.Length - 1);
+        double factor = NivelesZoom[_zoom];
+        Paginas.LayoutTransform = factor == 1.0 ? Transform.Identity : new ScaleTransform(factor, factor);
+        IndicadorZoom.Text = $"{factor * 100:0} %";
+        BotonAlejar.IsEnabled = _zoom > 0;
+        BotonAcercar.IsEnabled = _zoom < NivelesZoom.Length - 1;
     }
 
     // --- Colocación de la firma -------------------------------------------------------
@@ -231,6 +322,7 @@ public partial class MainWindow : Window
         if (_colocada || _paginaFirma < 0) return;
         _lienzos[_paginaFirma].Children.Remove(_recuadro);
         _paginaFirma = -1;
+        ActualizarRubricas();
     }
 
     private void AlPulsarPagina(object sender, MouseButtonEventArgs e)
@@ -240,7 +332,7 @@ public partial class MainWindow : Window
         _recuadro.Opacity = 1;
         MoverRecuadro((int)lienzo.Tag, punto.X, punto.Y);
         _colocada = true;
-        MostrarAviso(true, $"Firma colocada en la página {_paginaFirma + 1}. Haz clic en otro punto para moverla.");
+        ActualizarAlcance();
         ActualizarBoton();
     }
 
@@ -257,6 +349,7 @@ public partial class MainWindow : Window
             if (_paginaFirma >= 0) _lienzos[_paginaFirma].Children.Remove(_recuadro);
             lienzo.Children.Add(_recuadro);
             _paginaFirma = indice;
+            ActualizarRubricas();
         }
         _recuadro.Width = ancho;
         _recuadro.Height = alto;
@@ -266,8 +359,59 @@ public partial class MainWindow : Window
 
     private void MostrarAviso(bool hecho, string texto)
     {
-        AvisoIcono.Text = hecho ? "" : "";
+        AvisoPunto.Fill = new SolidColorBrush(hecho ? Verde : Acento);
         AvisoTexto.Text = texto;
+    }
+
+    // --- Una página o todas -----------------------------------------------------------
+
+    private bool TodasLasPaginas => OpcionTodas.IsChecked == true;
+
+    /// <summary>La elección se recuerda para las siguientes firmas.</summary>
+    private void AlCambiarAlcance(object sender, RoutedEventArgs e)
+    {
+        _cfg.FirmarTodasLasPaginas = TodasLasPaginas;
+        _cfg.Guardar();
+        ActualizarAlcance();
+    }
+
+    private void ActualizarAlcance()
+    {
+        DetalleAlcance.Text = TodasLasPaginas
+            ? "Firma completa donde hagas clic y rúbrica en el margen izquierdo de las demás páginas."
+            : "La firma aparece solo en la página donde hagas clic.";
+        ActualizarRubricas();
+        if (!_colocada) return;
+        int otras = _paginas.Count - 1;
+        MostrarAviso(true, TodasLasPaginas
+            ? $"Firma en la página {_paginaFirma + 1} y rúbrica en {(otras == 1 ? "la otra página" : $"las otras {otras}")} · haz clic en otro punto para moverla"
+            : $"Firma colocada en la página {_paginaFirma + 1} · haz clic en otro punto para moverla");
+    }
+
+    /// <summary>Enseña la rúbrica en todas las páginas menos en la que lleva la firma completa.</summary>
+    private void ActualizarRubricas()
+    {
+        if (!IsLoaded) return;
+        bool conImagen = CasillaImagen.IsChecked == true && _vistaImagen.Source is not null;
+        var certificado = (ListaCertificados.SelectedItem as Candidato)?.Certificado;
+        for (int i = 0; i < _rubricas.Count; i++)
+        {
+            var rubrica = _rubricas[i];
+            bool visible = TodasLasPaginas && _paginaFirma >= 0 && i != _paginaFirma;
+            rubrica.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (!visible) continue;
+
+            var imagen = (Image)rubrica.Children[0];
+            imagen.Source = _vistaImagen.Source;
+            imagen.Visibility = conImagen ? Visibility.Visible : Visibility.Collapsed;
+            ((TextBlock)rubrica.Children[1]).Text =
+                TextoSello.Rubrica(CajaTexto.Text, certificado, i + 1, _rubricas.Count);
+
+            // Centrada en vertical dentro del margen izquierdo, igual que en el PDF.
+            rubrica.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(rubrica, PdfSignerService.MargenRubrica * Escala - rubrica.DesiredSize.Width / 2);
+            Canvas.SetTop(rubrica, Math.Max(0, (_lienzos[i].Height - rubrica.DesiredSize.Height) / 2));
+        }
     }
 
     /// <summary>Abre en el navegador el enlace del pie de cortesía.</summary>
@@ -329,6 +473,7 @@ public partial class MainWindow : Window
         _vistaTexto.Text = ListaCertificados.SelectedItem is Candidato candidato
             ? TextoSello.Componer(CajaTexto.Text, candidato.Certificado)
             : CajaTexto.Text;
+        ActualizarRubricas();
     }
 
     private void ActualizarBoton()
@@ -349,6 +494,7 @@ public partial class MainWindow : Window
         _cfg.TextoFirma = CajaTexto.Text;
         var posicion = CalcularPosicion();
         bool incluirImagen = CasillaImagen.IsChecked == true;
+        bool todas = TodasLasPaginas;
         string destino = RutaLibre(Path.Combine(
             SHGetKnownFolderPath(CarpetaDescargas, 0, IntPtr.Zero),
             WordExporter.LimpiarNombre(_nombre) + "_firmado.pdf"));
@@ -358,7 +504,7 @@ public partial class MainWindow : Window
         try
         {
             await Task.Run(() => PdfSignerService.Firmar(
-                _rutaPdf, destino, candidato.Certificado, posicion, _cfg, incluirImagen));
+                _rutaPdf, destino, candidato.Certificado, posicion, _cfg, incluirImagen, todas));
         }
         catch (Exception ex)
         {

@@ -16,7 +16,7 @@ void Comprobar(string que, bool ok, string detalle = "")
 }
 
 // 0. Aviso de versión nueva: comparación de versiones (sin red).
-var v11 = new Version(1, 1, 0, 0);
+var v11 = new Version(1, 1, 0, 0); // Una instalación antigua ve la 1.2 como nueva.
 Comprobar("Versión nueva: v1.2 es posterior a 1.1", Actualizaciones.EsMasNueva("v1.2", v11));
 Comprobar("Versión nueva: 1.1.1 es posterior a 1.1", Actualizaciones.EsMasNueva("1.1.1", v11));
 Comprobar("Versión nueva: v2 es posterior a 1.1", Actualizaciones.EsMasNueva("v2", v11));
@@ -24,7 +24,7 @@ Comprobar("Sin aviso: v1.1 es la misma", !Actualizaciones.EsMasNueva("v1.1", v11
 Comprobar("Sin aviso: v1.0 es anterior", !Actualizaciones.EsMasNueva("v1.0", v11));
 Comprobar("Sin aviso: etiqueta vacía o rara", !Actualizaciones.EsMasNueva("", v11) &&
     !Actualizaciones.EsMasNueva(null, v11) && !Actualizaciones.EsMasNueva("beta", v11));
-Comprobar("La versión del programa es 1.1", Actualizaciones.VersionInstalada.ToString(2) == "1.1",
+Comprobar("La versión del programa es 1.2", Actualizaciones.VersionInstalada.ToString(2) == "1.2",
     $"({Actualizaciones.VersionInstalada})");
 
 // 1. Word exporta a PDF un documento con fuentes que no son las estándar de PDF.
@@ -109,6 +109,31 @@ foreach (bool conImagen in new[] { true, false })
     Comprobar($"Firma {(conImagen ? "con" : "sin")} imagen", firmas.Count == 1 && valida && completa,
         $"(válida={valida}, cubre todo={completa}, {subfiltro}) -> {firmado}");
 }
+
+// 5. Todas las páginas: una sola firma, que cubre también las rúbricas del margen.
+string rubricado = Path.Combine(carpeta, "prueba_firmado_todas.pdf");
+PdfSignerService.Firmar(pdf, rubricado, cert,
+    new PosicionFirma(1, 360, 80, cfg.AnchoFirma, cfg.AltoFirma), cfg, true, todasLasPaginas: true);
+using (var documento = new PdfDocument(new PdfReader(rubricado)))
+{
+    var util = new SignatureUtil(documento);
+    var firmas = util.GetSignatureNames();
+    Comprobar("Todas las páginas: una única firma válida", firmas.Count == 1 &&
+        util.ReadSignatureData(firmas[0]).VerifySignatureIntegrityAndAuthenticity() &&
+        util.SignatureCoversWholeDocument(firmas[0]), $"-> {rubricado}");
+}
+Comprobar("Rúbrica: una línea con el número de página",
+    TextoSello.Rubrica("Firmado por\nAna", null, 2, 5) == "Firmado por Ana · Página 2 de 5");
+
+// Un PDF ya firmado no se rubrica: dibujar encima invalidaría la firma anterior.
+bool rechazado = false;
+try
+{
+    PdfSignerService.Firmar(rubricado, Path.Combine(carpeta, "no_debe_existir.pdf"), cert,
+        new PosicionFirma(1, 100, 200, cfg.AnchoFirma, cfg.AltoFirma), cfg, false, todasLasPaginas: true);
+}
+catch (InvalidOperationException) { rechazado = true; }
+Comprobar("Un PDF ya firmado no se rubrica", rechazado);
 
 Console.WriteLine(fallos == 0 ? "TODO CORRECTO" : $"{fallos} FALLO(S)");
 return fallos;

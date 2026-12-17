@@ -70,6 +70,12 @@ public sealed class AppConfig
     public float AnchoFirma { get; set; } = 190f;
     public float AltoFirma { get; set; } = 62f;
 
+    /// <summary>Rubricar el resto de páginas además de firmar. Se recuerda la última elección.</summary>
+    public bool FirmarTodasLasPaginas { get; set; } = false;
+
+    /// <summary>Abrir el documento ya en la última página, que es donde suele ir la firma.</summary>
+    public bool AbrirAlFinal { get; set; } = true;
+
     public string Motivo { get; set; } = "";
     public string Lugar { get; set; } = "";
 
