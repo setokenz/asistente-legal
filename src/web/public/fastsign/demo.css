@@ -13,7 +13,9 @@
 
 .demo .rotulo { font-family: "Segoe UI", system-ui, sans-serif; font-size: 11px; fill: var(--tinta); }
 .demo .rotulo--centro { text-anchor: middle; }
-.demo .rotulo--fuerte { font-weight: 600; fill: var(--petroleo); }
+.demo .rotulo--fuerte { font-weight: 600; }
+.demo .rotulo--titulo { font-weight: 600; font-size: 12.5px; }
+.demo .rotulo--seccion { font-size: 8px; font-weight: 600; letter-spacing: 0.04em; fill: #6E6E73; }
 
 .demo__pausa {
   margin-top: 0.75rem;
@@ -90,11 +92,13 @@
 .demo[data-paso="3"] .e3-pulso { animation: pulso 0.7s 2.4s ease-out; }
 .demo[data-paso="3"] .e3-aviso-antes { animation: desaparecer 0.2s 2.4s forwards; }
 .demo[data-paso="3"] .e3-aviso-despues { animation: aparecer 0.2s 2.5s forwards; }
+.demo[data-paso="3"] .e3-punto { animation: punto-verde 0.2s 2.5s forwards; }
 .demo[data-paso="3"] .e3-boton { animation: activar 0.3s 2.7s forwards; }
 .demo[data-paso="3"] .e3-boton-texto { animation: texto-blanco 0.3s 2.7s forwards; }
-@keyframes e3-mover { to { transform: translate(235px, 318px); } }
+@keyframes e3-mover { to { transform: translate(235px, 300px); } }
 @keyframes e3-fijar { to { opacity: 1; } }
 @keyframes desaparecer { to { opacity: 0; } }
+@keyframes punto-verde { to { fill: #2E9E5B; } }
 @keyframes activar { to { fill: #1E5A66; } }
 @keyframes texto-blanco { to { fill: #FFFFFF; } }
 

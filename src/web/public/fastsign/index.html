@@ -67,11 +67,24 @@
                 <rect x="20" y="20" width="600" height="28" fill="#F4F1EA"/>
                 <line x1="20" y1="48" x2="620" y2="48" stroke="#D9DEDF"/>
               </g>
+              <!-- La ventana de FastSign: visor gris con la página en sombra, barra flotante y panel -->
               <g id="visor">
-                <use href="#ventana"/>
-                <rect x="21" y="49" width="389" height="350" fill="#F4F1EA"/>
-                <rect x="50" y="64" width="330" height="335" fill="#FFFFFF" stroke="#D9DEDF"/>
-                <line x1="410" y1="48" x2="410" y2="400" stroke="#D9DEDF"/>
+                <rect x="20" y="20" width="600" height="380" rx="8" fill="#F6F6F8" stroke="#D9DEDF"/>
+                <line x1="20" y1="48" x2="620" y2="48" stroke="#E4E4E8"/>
+                <rect x="21" y="49" width="389" height="350" fill="#ECECF0"/>
+                <rect x="52" y="68" width="330" height="331" fill="#1B1C19" opacity="0.07"/>
+                <rect x="50" y="64" width="330" height="335" fill="#FFFFFF"/>
+                <line x1="410" y1="48" x2="410" y2="400" stroke="#E4E4E8"/>
+              </g>
+              <g id="barra" font-family="Segoe UI, system-ui, sans-serif" font-size="9.5">
+                <rect x="100" y="55" width="232" height="24" rx="12" fill="#1B1C19" opacity="0.08" transform="translate(0 2)"/>
+                <rect x="100" y="55" width="232" height="24" rx="12" fill="#FFFFFF" stroke="#E4E4E8"/>
+                <text x="112" y="70.5" fill="#6E6E73">Página 3 de 3</text>
+                <line x1="180" y1="61" x2="180" y2="73" stroke="#E4E4E8"/>
+                <text x="189" y="70.5" fill="#1B1C19">Inicio</text>
+                <rect class="barra-final" x="226" y="58" width="62" height="18" rx="9" fill="#1E5A66"/>
+                <text x="257" y="70.5" fill="#FFFFFF" font-weight="600" text-anchor="middle">Ir al final</text>
+                <text x="309" y="70.5" fill="#6E6E73" text-anchor="middle">100 %</text>
               </g>
             </defs>
 
@@ -100,56 +113,64 @@
             <!-- 2 · Revisar el PDF -->
             <g class="escena escena--2">
               <use href="#visor"/>
-              <text x="34" y="39" class="rotulo">Firmar PDF</text>
+              <text x="34" y="39" class="rotulo">FastSign</text>
               <g class="e2-pagina"><use href="#texto-pagina"/></g>
-              <text x="428" y="84" class="rotulo rotulo--fuerte">El PDF, tal como saldrá</text>
-              <g class="e2-fila e2-fila--1"><rect x="428" y="104" width="14" height="14" fill="#1E5A66"/><path d="M431 111 l3 3 l5 -6" fill="none" stroke="#FFFFFF" stroke-width="1.6"/><text x="450" y="115" class="rotulo">Fuentes incrustadas</text></g>
-              <g class="e2-fila e2-fila--2"><rect x="428" y="130" width="14" height="14" fill="#1E5A66"/><path d="M431 137 l3 3 l5 -6" fill="none" stroke="#FFFFFF" stroke-width="1.6"/><text x="450" y="141" class="rotulo">Mismo aspecto</text></g>
-              <g class="e2-fila e2-fila--3"><rect x="428" y="156" width="14" height="14" fill="#1E5A66"/><path d="M431 163 l3 3 l5 -6" fill="none" stroke="#FFFFFF" stroke-width="1.6"/><text x="450" y="167" class="rotulo">Todas las páginas</text></g>
+              <use href="#barra"/>
+              <text x="428" y="84" class="rotulo rotulo--titulo">El PDF, tal como saldrá</text>
+              <g class="e2-fila e2-fila--1"><circle cx="435" cy="111" r="7" fill="#1E5A66"/><path d="M431.5 111 l2.5 2.5 l4.5 -5" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="450" y="115" class="rotulo">Fuentes incrustadas</text></g>
+              <g class="e2-fila e2-fila--2"><circle cx="435" cy="137" r="7" fill="#1E5A66"/><path d="M431.5 137 l2.5 2.5 l4.5 -5" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="450" y="141" class="rotulo">Mismo aspecto</text></g>
+              <g class="e2-fila e2-fila--3"><circle cx="435" cy="163" r="7" fill="#1E5A66"/><path d="M431.5 163 l2.5 2.5 l4.5 -5" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="450" y="167" class="rotulo">Abierto por el final</text></g>
             </g>
 
             <!-- 3 · Marcar dónde va la firma -->
             <g class="escena escena--3">
               <use href="#visor"/>
-              <text x="34" y="39" class="rotulo">Firmar PDF</text>
+              <text x="34" y="39" class="rotulo">FastSign</text>
               <use href="#texto-pagina"/>
-              <rect x="96" y="54" width="238" height="24" fill="#E4EEEF"/>
-              <line x1="96" y1="78" x2="334" y2="78" stroke="#1E5A66" stroke-width="2"/>
-              <text x="215" y="70" class="rotulo rotulo--centro e3-aviso-antes">Haz clic donde quieras la firma</text>
-              <text x="215" y="70" class="rotulo rotulo--centro e3-aviso-despues">Firma colocada</text>
-              <text x="428" y="84" class="rotulo rotulo--fuerte">Certificado</text>
-              <rect x="428" y="96" width="172" height="24" fill="#FFFFFF" stroke="#D9DEDF"/>
-              <rect x="436" y="105" width="96" height="6" fill="#55524B"/>
-              <rect class="e3-boton" x="428" y="352" width="172" height="30" fill="#D9DEDF"/>
-              <text x="514" y="371" class="rotulo rotulo--centro e3-boton-texto">Firmar y guardar</text>
+              <use href="#barra"/>
+              <rect x="112" y="370" width="206" height="22" rx="11" fill="#FFFFFF" stroke="#E4E4E8"/>
+              <circle class="e3-punto" cx="126" cy="381" r="3.5" fill="#1E5A66"/>
+              <text x="222" y="384.5" class="rotulo rotulo--centro e3-aviso-antes">Haz clic donde quieras la firma</text>
+              <text x="222" y="384.5" class="rotulo rotulo--centro e3-aviso-despues">Firma colocada en la página 3</text>
+              <text x="428" y="76" class="rotulo rotulo--titulo">Firmar documento</text>
+              <text x="430" y="98" class="rotulo rotulo--seccion">CERTIFICADO</text>
+              <rect x="428" y="104" width="172" height="28" rx="7" fill="#FFFFFF" stroke="#E4E4E8"/>
+              <rect x="438" y="115" width="96" height="6" rx="3" fill="#55524B"/>
+              <text x="430" y="154" class="rotulo rotulo--seccion">DÓNDE FIRMAR</text>
+              <rect x="428" y="160" width="172" height="24" rx="7" fill="#E3E3E8"/>
+              <rect x="430" y="162" width="84" height="20" rx="5.5" fill="#FFFFFF"/>
+              <text x="472" y="175.5" class="rotulo rotulo--centro rotulo--fuerte">Una página</text>
+              <text x="557" y="175.5" class="rotulo rotulo--centro">Todas</text>
+              <rect class="e3-boton" x="428" y="350" width="172" height="32" rx="9" fill="#E3E3E8"/>
+              <text x="514" y="370" class="rotulo rotulo--centro e3-boton-texto">Firmar y guardar</text>
               <g class="e3-caja">
-                <rect class="e3-caja-borde" x="0" y="0" width="120" height="44" fill="#E4EEEF" stroke="#1E5A66" stroke-width="1.5"/>
+                <rect class="e3-caja-borde" x="0" y="0" width="120" height="44" rx="4" fill="#E4EEEF" stroke="#1E5A66" stroke-width="1.5"/>
                 <use href="#rubrica" x="4" y="6" width="34" height="34" color="#1E5A66"/>
                 <rect x="46" y="14" width="62" height="4" fill="#55524B"/><rect x="46" y="23" width="48" height="4" fill="#55524B"/>
                 <use href="#cursor" x="60" y="22"/>
               </g>
-              <circle class="e3-pulso" cx="295" cy="340" r="8" fill="none" stroke="#1E5A66" stroke-width="2"/>
+              <circle class="e3-pulso" cx="295" cy="322" r="8" fill="none" stroke="#1E5A66" stroke-width="2"/>
             </g>
 
             <!-- 4 · Firmado -->
             <g class="escena escena--4">
               <use href="#visor"/>
-              <text x="34" y="39" class="rotulo">Firmar PDF</text>
+              <text x="34" y="39" class="rotulo">FastSign</text>
               <use href="#texto-pagina"/>
               <g class="e4-sello">
-                <rect x="235" y="318" width="120" height="44" fill="#FFFFFF" stroke="#1E5A66" stroke-width="1.5"/>
-                <use href="#rubrica" x="239" y="324" width="34" height="34" color="#1E5A66"/>
-                <rect x="281" y="332" width="62" height="4" fill="#55524B"/><rect x="281" y="341" width="48" height="4" fill="#55524B"/>
+                <rect x="235" y="300" width="120" height="44" rx="4" fill="#FFFFFF" stroke="#1E5A66" stroke-width="1.5"/>
+                <use href="#rubrica" x="239" y="306" width="34" height="34" color="#1E5A66"/>
+                <rect x="281" y="314" width="62" height="4" fill="#55524B"/><rect x="281" y="323" width="48" height="4" fill="#55524B"/>
               </g>
               <g class="e4-insignia">
-                <rect x="330" y="76" width="36" height="36" fill="#1E5A66"/>
-                <path d="M339 95 l6 6 l12 -13" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+                <circle cx="348" cy="94" r="18" fill="#1E5A66"/>
+                <path d="M339 95 l6 6 l12 -13" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
               </g>
-              <text x="428" y="84" class="rotulo rotulo--fuerte">Descargas</text>
+              <text x="428" y="84" class="rotulo rotulo--titulo">Descargas</text>
               <g class="e4-archivo">
-                <rect x="428" y="96" width="172" height="34" fill="#E4EEEF"/>
-                <rect x="436" y="103" width="15" height="20" fill="#FFFFFF" stroke="#1E5A66"/>
-                <text x="458" y="117" class="rotulo">escrito_firmado.pdf</text>
+                <rect x="428" y="96" width="172" height="36" rx="8" fill="#FFFFFF" stroke="#E4E4E8"/>
+                <rect x="438" y="104" width="15" height="20" rx="2" fill="#E4EEEF" stroke="#1E5A66"/>
+                <text x="461" y="118" class="rotulo">escrito_firmado.pdf</text>
               </g>
             </g>
           </svg>
@@ -167,13 +188,13 @@
           <li>
             <button type="button" data-ir="2">
               <span class="demo__titulo">Revisa el PDF</span>
-              <span class="demo__detalle">Word hace la conversión, así que las fuentes quedan incrustadas. Un visor te muestra todas las páginas antes de firmar.</span>
+              <span class="demo__detalle">Word hace la conversión, así que las fuentes quedan incrustadas. El visor se abre ya en la última página, donde suele ir la firma.</span>
             </button>
           </li>
           <li>
             <button type="button" data-ir="3">
               <span class="demo__titulo">Marca dónde va la firma</span>
-              <span class="demo__detalle">Haz clic en el punto del documento donde la quieres. Una vista previa te enseña cómo quedará.</span>
+              <span class="demo__detalle">Haz clic en el punto del documento donde la quieres. Puedes firmar solo esa página o rubricar además todas las demás.</span>
             </button>
           </li>
           <li>
@@ -202,6 +223,14 @@
         <article>
           <h3>La firma que tú diseñas</h3>
           <p>Elige tu imagen, escribe el texto y decide la posición. Tu nombre aparece sin el DNI salvo que lo pidas.</p>
+        </article>
+        <article>
+          <h3>Todas las páginas, si quieres</h3>
+          <p>Una sola firma electrónica, con el sello donde tú digas y una rúbrica en el margen del resto de páginas.</p>
+        </article>
+        <article>
+          <h3>Tres clics</h3>
+          <p>Pulsar el botón, marcar el lugar y firmar. El documento se abre por el final y hay un botón para volver a él.</p>
         </article>
         <article>
           <h3>Sin pasos intermedios</h3>
