@@ -158,16 +158,10 @@ public partial class MainWindow : Window
 
             // Con una sola página no hay nada que rubricar.
             OpcionTodas.IsEnabled = _paginas.Count > 1;
-            OpcionTodas.IsChecked = _paginas.Count > 1 && _cfg.FirmarTodasLasPaginas;
-            OpcionUnaPagina.IsChecked = OpcionTodas.IsChecked != true;
-
-            // La casilla sale marcada según la configuración; desmarcarla solo afecta a esta firma.
-            CasillaImagen.IsChecked = _vistaImagen.Source is not null && _cfg.IncluirImagen;
-            CajaTexto.Text = _cfg.TextoFirma;
 
             CargarCertificados();
-            ActualizarVistaPrevia();
-            ActualizarAlcance();
+            CargarPerfiles();
+            MostrarPerfil();
             MostrarAviso(false, "Haz clic en el punto del documento donde quieras insertar la firma");
 
             // La firma suele ir al final: el documento se abre ya en la última página.
@@ -475,6 +469,135 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    // --- Perfiles de firma -------------------------------------------------------------
+
+    private bool _cargandoPerfiles;
+
+    private void CargarPerfiles()
+    {
+        _cargandoPerfiles = true;
+        ListaPerfiles.ItemsSource = null;
+        ListaPerfiles.ItemsSource = _cfg.Perfiles;
+        ListaPerfiles.SelectedItem = _cfg.Activo;
+        BotonEliminarPerfil.IsEnabled = _cfg.Perfiles.Count > 1;
+        _cargandoPerfiles = false;
+    }
+
+    /// <summary>Pone en la ventana los ajustes del perfil activo.</summary>
+    private void MostrarPerfil()
+    {
+        CargarImagen();
+        CasillaImagen.IsChecked = _vistaImagen.Source is not null && _cfg.IncluirImagen;
+        CajaTexto.Text = _cfg.TextoFirma;
+        OpcionTodas.IsChecked = OpcionTodas.IsEnabled && _cfg.FirmarTodasLasPaginas;
+        OpcionUnaPagina.IsChecked = OpcionTodas.IsChecked != true;
+        _vistaTexto.FontSize = _cfg.TamanoLetra * Escala;
+        ElegirCertificadoDelPerfil();
+        AjustarRecuadro();
+        ActualizarVistaPrevia();
+        ActualizarAlcance();
+    }
+
+    /// <summary>Antes de cambiar de perfil, el texto que se esté editando se queda en el actual.</summary>
+    private void RecogerCambios() => _cfg.TextoFirma = CajaTexto.Text;
+
+    private void AlCambiarPerfil(object sender, SelectionChangedEventArgs e)
+    {
+        if (_cargandoPerfiles || ListaPerfiles.SelectedItem is not PerfilFirma perfil || perfil.Id == _cfg.PerfilActivo)
+            return;
+        RecogerCambios();
+        _cfg.CambiarPerfil(perfil.Id);
+        _cfg.Guardar();
+        CargarPerfiles();
+        MostrarPerfil();
+    }
+
+    private void AlNuevoPerfil(object sender, RoutedEventArgs e)
+    {
+        if (PedirNombre("Nuevo perfil",
+                "Nombre del perfil, por ejemplo «Como administrador de X SL». Empieza con los mismos " +
+                "ajustes que el actual: luego cambia el certificado, el texto o la imagen.", "") is not { } nombre)
+            return;
+        RecogerCambios();
+        if (!Intentar(() => _cfg.CrearPerfil(nombre))) return;
+        _cfg.Guardar();
+        CargarPerfiles();
+        MostrarPerfil();
+    }
+
+    private void AlRenombrarPerfil(object sender, RoutedEventArgs e)
+    {
+        if (PedirNombre("Renombrar perfil", "Nombre nuevo del perfil:", _cfg.Activo.Nombre) is not { } nombre) return;
+        if (!Intentar(() => _cfg.RenombrarPerfil(nombre))) return;
+        _cfg.Guardar();
+        CargarPerfiles();
+    }
+
+    private void AlEliminarPerfil(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, $"¿Eliminar el perfil «{_cfg.Activo.Nombre}»? No afecta a los documentos ya firmados.",
+                "Eliminar perfil", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            return;
+        if (!Intentar(_cfg.EliminarPerfilActivo)) return;
+        _cfg.Guardar();
+        CargarPerfiles();
+        MostrarPerfil();
+    }
+
+    private bool Intentar(Action accion)
+    {
+        try
+        {
+            accion();
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            MessageBox.Show(this, ex.Message, "Perfiles", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+    }
+
+    /// <summary>Pequeño cuadro para escribir un nombre. Devuelve null si se cancela.</summary>
+    private string? PedirNombre(string titulo, string explicacion, string inicial)
+    {
+        var caja = new TextBox { Text = inicial, MaxLength = 40, Margin = new Thickness(0, 10, 0, 16) };
+        var aceptar = new Button { Content = "Aceptar", IsDefault = true, MinWidth = 96, Margin = new Thickness(0, 0, 8, 0) };
+        var cancelar = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 96 };
+        var botones = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        botones.Children.Add(aceptar);
+        botones.Children.Add(cancelar);
+        var contenido = new StackPanel { Margin = new Thickness(20), Width = 340 };
+        contenido.Children.Add(new TextBlock { Text = explicacion, TextWrapping = TextWrapping.Wrap });
+        contenido.Children.Add(caja);
+        contenido.Children.Add(botones);
+
+        var ventana = new Window
+        {
+            Title = titulo,
+            Owner = this,
+            Content = contenido,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+            Background = (Brush)FindResource("FondoPanel"),
+            FontFamily = FontFamily
+        };
+        aceptar.Click += (_, _) => ventana.DialogResult = true;
+        ventana.Loaded += (_, _) => { caja.Focus(); caja.SelectAll(); };
+        return ventana.ShowDialog() == true ? caja.Text.Trim() : null;
+    }
+
+    /// <summary>Si la firma ya está colocada, la ajusta al tamaño del perfil sin moverla de sitio.</summary>
+    private void AjustarRecuadro()
+    {
+        if (_paginaFirma < 0 || double.IsNaN(Canvas.GetLeft(_recuadro))) return;
+        double centroX = Canvas.GetLeft(_recuadro) + _recuadro.Width / 2;
+        double centroY = Canvas.GetTop(_recuadro) + _recuadro.Height / 2;
+        MoverRecuadro(_paginaFirma, centroX, centroY);
+    }
+
     // --- Certificado y aspecto --------------------------------------------------------
 
     private void CargarCertificados()
@@ -493,11 +616,27 @@ public partial class MainWindow : Window
         ListaCertificados.SelectedIndex = 0;
     }
 
+    /// <summary>Selecciona el certificado del perfil; si no lo tiene o ya no está, el que proponga el programa.</summary>
+    private void ElegirCertificadoDelPerfil()
+    {
+        if (ListaCertificados.ItemsSource is not List<Candidato> candidatos || candidatos.Count == 0) return;
+        string huella = _cfg.Activo.Certificado;
+        var delPerfil = candidatos.FirstOrDefault(c =>
+            c.Certificado.Thumbprint.Equals(huella, StringComparison.OrdinalIgnoreCase));
+        ListaCertificados.SelectedItem = delPerfil ?? candidatos[0];
+        AlCambiarCertificado(ListaCertificados, null!);
+        if (delPerfil is null && huella.Length > 0)
+            DetalleCertificado.Text = "El certificado de este perfil ya no está en el equipo o ha caducado: elige otro.";
+    }
+
     private void AlCambiarCertificado(object sender, SelectionChangedEventArgs e)
     {
         var candidato = ListaCertificados.SelectedItem as Candidato;
-        CasillaPredeterminado.IsChecked = candidato is not null &&
-            candidato.Emisor.Equals(_cfg.EmisorPredeterminado, StringComparison.OrdinalIgnoreCase);
+        string huella = _cfg.Activo.Certificado;
+        // Sin certificado fijo en el perfil vale el predeterminado de antes de los perfiles (por emisor).
+        CasillaPredeterminado.IsChecked = candidato is not null && (huella.Length > 0
+            ? candidato.Certificado.Thumbprint.Equals(huella, StringComparison.OrdinalIgnoreCase)
+            : candidato.Emisor.Equals(_cfg.EmisorPredeterminado, StringComparison.OrdinalIgnoreCase));
         DetalleCertificado.Text = candidato is null
             ? ""
             : $"Válido hasta el {candidato.Certificado.NotAfter:dd/MM/yyyy}";
@@ -505,15 +644,24 @@ public partial class MainWindow : Window
         ActualizarBoton();
     }
 
-    /// <summary>Marca (o desmarca) el certificado elegido como predeterminado y lo guarda.</summary>
+    /// <summary>Fija (o quita) el certificado elegido como el de este perfil y lo guarda.</summary>
     private void AlMarcarPredeterminado(object sender, RoutedEventArgs e)
     {
         if (ListaCertificados.SelectedItem is not Candidato candidato) return;
-        _cfg.EmisorPredeterminado = CasillaPredeterminado.IsChecked == true ? candidato.Emisor : "";
+        bool marcado = CasillaPredeterminado.IsChecked == true;
+        _cfg.Activo.Certificado = marcado ? candidato.Certificado.Thumbprint : "";
+        if (!marcado) _cfg.EmisorPredeterminado = "";
         _cfg.Guardar();
     }
 
-    private void AlCambiarAspecto(object sender, RoutedEventArgs e) => ActualizarVistaPrevia();
+    /// <summary>Con o sin imagen se guarda en el perfil: unos perfiles la llevan y otros no.</summary>
+    private void AlCambiarAspecto(object sender, RoutedEventArgs e)
+    {
+        _cfg.IncluirImagen = CasillaImagen.IsChecked == true;
+        RecogerCambios();
+        _cfg.Guardar();
+        ActualizarVistaPrevia();
+    }
     private void AlCambiarTexto(object sender, TextChangedEventArgs e) => ActualizarVistaPrevia();
 
     /// <summary>Refleja en el recuadro el texto y la imagen con que se va a firmar.</summary>

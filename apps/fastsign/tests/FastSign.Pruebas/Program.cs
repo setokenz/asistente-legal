@@ -41,6 +41,20 @@ Comprobar("Actualizar: paquete de otro sitio rechazado",
 Comprobar("Actualizar: paquete sin huella rechazado",
     Actualizaciones.LeerPublicacion(Publicacion("FastSign-windows-x64.zip", UrlPaquete, null)).Paquete is null);
 
+// 0 ter. Perfiles: una configuración antigua pasa a «Mi firma» y cada perfil guarda sus ajustes.
+var cfgPerfiles = System.Text.Json.JsonSerializer.Deserialize<AppConfig>("{\"TextoFirma\":\"Antiguo\",\"IncluirImagen\":false}")!;
+cfgPerfiles.AsegurarPerfiles();
+string perfilInicial = cfgPerfiles.PerfilActivo;
+Comprobar("Perfiles: la configuración antigua pasa a «Mi firma»",
+    cfgPerfiles.Perfiles.Count == 1 && cfgPerfiles.Activo.Nombre == "Mi firma" && cfgPerfiles.Activo.TextoFirma == "Antiguo");
+cfgPerfiles.CrearPerfil("Como administrador");
+cfgPerfiles.TextoFirma = "Nuevo";
+cfgPerfiles.IncluirImagen = true;
+cfgPerfiles.CambiarPerfil(perfilInicial);
+Comprobar("Perfiles: cada uno conserva su texto y su imagen",
+    cfgPerfiles.TextoFirma == "Antiguo" && !cfgPerfiles.IncluirImagen &&
+    cfgPerfiles.Perfiles[1].TextoFirma == "Nuevo" && cfgPerfiles.Perfiles[1].IncluirImagen);
+
 // 1. Word exporta a PDF un documento con fuentes que no son las estándar de PDF.
 string pdf;
 dynamic word = Activator.CreateInstance(Type.GetTypeFromProgID("Word.Application")!)!;

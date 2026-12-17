@@ -20,6 +20,7 @@ Three clicks, from Word to a signed PDF:
 - **Sign every page.** One electronic signature, shown in full where you click, plus a mark in the left margin of every other page. The signature covers the whole document, marks included.
 - **Jump to the end.** A toolbar button (or the End key) takes you to the last page, where signatures usually go.
 - **One-click updates.** When a new version is out, FastSign offers to install it. The download is checked against the fingerprint GitHub publishes before anything is installed.
+- **Signature profiles.** Keep several profiles, each with its own certificate, stamp text, image (or none) and pages setting. Handy when you sign in your own name and also on behalf of a company.
 - **Your signature, your way.** Optional signature image and editable text, with `{nombre}`, `{fecha}`, `{nif}` and `{emisor}` placeholders.
 
 The app's interface is in Spanish.

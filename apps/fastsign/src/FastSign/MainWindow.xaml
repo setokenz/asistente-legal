@@ -121,6 +121,25 @@
                         <TextBlock x:Name="NombreDocumento" Style="{StaticResource TextoTenue}"
                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="4,3,0,0"/>
 
+                        <TextBlock Text="PERFIL" Style="{StaticResource TituloSeccion}"/>
+                        <Border Style="{StaticResource Tarjeta}" Padding="14,12,14,6">
+                            <StackPanel>
+                                <ComboBox x:Name="ListaPerfiles" HorizontalAlignment="Stretch"
+                                          SelectionChanged="AlCambiarPerfil"
+                                          ToolTip="Cada perfil guarda su certificado, su texto, su imagen y si firma todas las páginas"/>
+                                <StackPanel Orientation="Horizontal" Margin="-12,6,0,0">
+                                    <Button Content="Nuevo" Style="{StaticResource BotonBarra}"
+                                            Foreground="{StaticResource Petroleo}" Click="AlNuevoPerfil"
+                                            ToolTip="Crea un perfil a partir de los ajustes actuales"/>
+                                    <Button Content="Renombrar" Style="{StaticResource BotonBarra}"
+                                            Foreground="{StaticResource Petroleo}" Click="AlRenombrarPerfil"/>
+                                    <Button x:Name="BotonEliminarPerfil" Content="Eliminar"
+                                            Style="{StaticResource BotonBarra}" Foreground="{StaticResource Petroleo}"
+                                            Click="AlEliminarPerfil"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <TextBlock Text="CERTIFICADO" Style="{StaticResource TituloSeccion}"/>
                         <Border Style="{StaticResource Tarjeta}">
                             <StackPanel>
@@ -129,7 +148,7 @@
                                 <TextBlock x:Name="DetalleCertificado" Style="{StaticResource TextoTenue}"
                                            Margin="0,7,0,0"/>
                                 <Border Height="1" Background="{StaticResource Separador}" Margin="0,11"/>
-                                <CheckBox x:Name="CasillaPredeterminado" Content="Usar siempre este certificado"
+                                <CheckBox x:Name="CasillaPredeterminado" Content="Usar siempre este certificado en este perfil"
                                           Style="{StaticResource Interruptor}" Click="AlMarcarPredeterminado"/>
                             </StackPanel>
                         </Border>
