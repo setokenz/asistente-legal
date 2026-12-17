@@ -186,7 +186,7 @@ public partial class MainWindow : Window
     private async Task ComprobarVersionNuevaAsync()
     {
         if (await Actualizaciones.ComprobarAsync(_cfg) is not { } nueva) return;
-        AvisoVersionTexto.Text = $"Hay una versión nueva de FirmaWord ({nueva.Numero}). ";
+        AvisoVersionTexto.Text = $"Hay una versión nueva de FastSign ({nueva.Numero}). ";
         EnlaceVersion.NavigateUri = new Uri(nueva.Enlace);
         AvisoVersion.Visibility = Visibility.Visible;
     }

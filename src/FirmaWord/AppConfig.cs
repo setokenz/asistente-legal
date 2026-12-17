@@ -3,7 +3,10 @@ using System.Text.Json;
 
 namespace FirmaWord;
 
-/// <summary>Ajustes del firmador. Se guardan en %APPDATA%\FirmaWord\config.json.</summary>
+/// <summary>
+/// Ajustes del firmador. Se guardan en %APPDATA%\FirmaWord\config.json: la carpeta conserva el nombre
+/// anterior del programa (hoy FastSign) para que una actualización no pierda la configuración.
+/// </summary>
 public sealed class AppConfig
 {
     /// <summary>Texto que debe aparecer en el titular del certificado. Vacío = cualquier titular.</summary>

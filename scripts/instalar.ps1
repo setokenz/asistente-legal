@@ -46,7 +46,7 @@ Set-Clave "$clases\CLSID\$clsid\InprocServer32"   @{
 
 # Alta del complemento en Word: 3 = cargar al iniciar.
 Set-Clave "HKCU:\Software\Microsoft\Office\Word\Addins\$progId" @{
-    'FriendlyName' = 'Firmar PDF'
+    'FriendlyName' = 'FastSign'
     'Description'  = 'Convierte el documento a PDF, lo muestra y lo firma con certificado digital.'
     'LoadBehavior' = 3
 }

@@ -50,7 +50,7 @@ namespace FirmaWord.Boton
         private const string Cinta =
             "<customUI xmlns='http://schemas.microsoft.com/office/2009/07/customui'>" +
             "<ribbon><tabs><tab idMso='TabHome'>" +
-            "<group id='FirmaWordGrupo' label='Firma'>" +
+            "<group id='FirmaWordGrupo' label='FastSign'>" +
             "<button id='FirmaWordBoton' label='Firmar PDF' size='large' getImage='ObtenerImagen' " +
             "onAction='AlFirmar' screentip='Revisar y firmar' " +
             "supertip='Convierte este documento a PDF con sus fuentes, lo muestra para revisarlo " +
@@ -91,7 +91,7 @@ namespace FirmaWord.Boton
             }
             catch (Exception ex)
             {
-                MessageBox(IntPtr.Zero, ex.Message, "Firmar PDF", 0x30);
+                MessageBox(IntPtr.Zero, ex.Message, "FastSign", 0x30);
             }
         }
     }

@@ -8,13 +8,13 @@ namespace FirmaWord;
 public sealed record VersionNueva(string Numero, string Enlace);
 
 /// <summary>
-/// Comprueba si hay una versión nueva de FirmaWord publicada en GitHub.
+/// Comprueba si hay una versión nueva de FastSign publicada en GitHub.
 /// Consulta como mucho una vez al día y no envía ningún dato: solo pide cuál es la última versión.
 /// </summary>
 public static class Actualizaciones
 {
     private const string UrlConsulta = "https://api.github.com/repos/setokenz/asistente-legal/releases/latest";
-    public const string UrlDescarga = "https://asistentelegal.si/firmaword/";
+    public const string UrlDescarga = "https://asistentelegal.si/fastsign/";
     private static readonly TimeSpan Intervalo = TimeSpan.FromDays(1);
 
     /// <summary>Versión de este programa (la del proyecto, por ejemplo 1.1).</summary>
@@ -50,7 +50,7 @@ public static class Actualizaciones
     {
         using var cliente = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         // GitHub exige un User-Agent; se envía solo el nombre del programa.
-        cliente.DefaultRequestHeaders.UserAgent.ParseAdd("FirmaWord");
+        cliente.DefaultRequestHeaders.UserAgent.ParseAdd("FastSign");
         cliente.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         using var respuesta = await cliente.GetAsync(UrlConsulta);
         if (!respuesta.IsSuccessStatusCode) return null;
