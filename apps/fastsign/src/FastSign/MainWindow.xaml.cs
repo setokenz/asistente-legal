@@ -508,6 +508,7 @@ public partial class MainWindow : Window
         RecogerCambios();
         _cfg.CambiarPerfil(perfil.Id);
         _cfg.Guardar();
+        AvisoPerfilNuevo.Visibility = Visibility.Collapsed;
         CargarPerfiles();
         MostrarPerfil();
     }
@@ -519,10 +520,16 @@ public partial class MainWindow : Window
                 "ajustes que el actual: luego cambia el certificado, el texto o la imagen.", "") is not { } nombre)
             return;
         RecogerCambios();
+        string origen = _cfg.Activo.Nombre;
         if (!Intentar(() => _cfg.CrearPerfil(nombre))) return;
         _cfg.Guardar();
         CargarPerfiles();
         MostrarPerfil();
+        // El perfil nuevo es una copia: sin este aviso parecería que no ha pasado nada.
+        AvisoPerfilNuevoTexto.Text = $"Perfil «{_cfg.Activo.Nombre}» creado como copia de «{origen}», por eso " +
+            "todo se ve igual. Ahora cambia abajo lo que quieras que sea distinto: el certificado, la imagen " +
+            "o el texto. Se guarda solo.";
+        AvisoPerfilNuevo.Visibility = Visibility.Visible;
     }
 
     private void AlRenombrarPerfil(object sender, RoutedEventArgs e)
@@ -540,6 +547,7 @@ public partial class MainWindow : Window
             return;
         if (!Intentar(_cfg.EliminarPerfilActivo)) return;
         _cfg.Guardar();
+        AvisoPerfilNuevo.Visibility = Visibility.Collapsed;
         CargarPerfiles();
         MostrarPerfil();
     }

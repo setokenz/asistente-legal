@@ -1,7 +1,7 @@
 <Window x:Class="FastSign.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="FastSign" Width="1260" Height="920" MinWidth="960" MinHeight="620"
+        Title="FastSign" Icon="FastSign.ico" Width="1260" Height="920" MinWidth="960" MinHeight="620"
         Background="{StaticResource FondoVisor}" Foreground="{StaticResource Tinta}"
         FontFamily="{StaticResource Letra}" UseLayoutRounding="True"
         WindowStartupLocation="CenterScreen" Loaded="AlCargar" Closing="AlCerrar"
@@ -121,12 +121,20 @@
                         <TextBlock x:Name="NombreDocumento" Style="{StaticResource TextoTenue}"
                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="4,3,0,0"/>
 
-                        <TextBlock Text="PERFIL" Style="{StaticResource TituloSeccion}"/>
+                        <TextBlock Text="SELECCIONA EL PERFIL" Style="{StaticResource TituloSeccion}"/>
                         <Border Style="{StaticResource Tarjeta}" Padding="14,12,14,6">
                             <StackPanel>
                                 <ComboBox x:Name="ListaPerfiles" HorizontalAlignment="Stretch"
                                           SelectionChanged="AlCambiarPerfil"
                                           ToolTip="Cada perfil guarda su certificado, su texto, su imagen y si firma todas las páginas"/>
+                                <TextBlock x:Name="AyudaPerfil" Style="{StaticResource TextoTenue}" Margin="0,7,0,0"
+                                           Text="Lo que cambies más abajo se guarda solo en este perfil."/>
+                                <!-- Tras crear un perfil: explica que hay que cambiar sus ajustes -->
+                                <Border x:Name="AvisoPerfilNuevo" Visibility="Collapsed" CornerRadius="8"
+                                        Background="{StaticResource PetroleoClaro}" Padding="10,8" Margin="0,8,0,0">
+                                    <TextBlock x:Name="AvisoPerfilNuevoTexto" FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{StaticResource Tinta}"/>
+                                </Border>
                                 <StackPanel Orientation="Horizontal" Margin="-12,6,0,0">
                                     <Button Content="Nuevo" Style="{StaticResource BotonBarra}"
                                             Foreground="{StaticResource Petroleo}" Click="AlNuevoPerfil"
@@ -140,7 +148,7 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Text="CERTIFICADO" Style="{StaticResource TituloSeccion}"/>
+                        <TextBlock Text="SELECCIONA EL CERTIFICADO" Style="{StaticResource TituloSeccion}"/>
                         <Border Style="{StaticResource Tarjeta}">
                             <StackPanel>
                                 <ComboBox x:Name="ListaCertificados" HorizontalAlignment="Stretch"
@@ -148,7 +156,7 @@
                                 <TextBlock x:Name="DetalleCertificado" Style="{StaticResource TextoTenue}"
                                            Margin="0,7,0,0"/>
                                 <Border Height="1" Background="{StaticResource Separador}" Margin="0,11"/>
-                                <CheckBox x:Name="CasillaPredeterminado" Content="Usar siempre este certificado en este perfil"
+                                <CheckBox x:Name="CasillaPredeterminado" Content="Usarlo siempre en este perfil"
                                           Style="{StaticResource Interruptor}" Click="AlMarcarPredeterminado"/>
                             </StackPanel>
                         </Border>
