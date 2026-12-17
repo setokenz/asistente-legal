@@ -15,6 +15,8 @@ UMBRAL_DUDOSA = 0.6
 # Una intervención larga se parte en párrafos en las pausas de más de estos segundos.
 PAUSA_PARRAFO = 1.5
 LARGO_PARRAFO = 700
+# Tras una pausa así (un receso, un documento que se examina) se abre párrafo nuevo con su hora.
+PAUSA_CORTE = 10.0
 
 
 @dataclass
@@ -106,7 +108,8 @@ def agrupar(palabras: list[Palabra]) -> list[Intervencion]:
             continue
         pausa = palabra.inicio - actual.fin
         termina_frase = actual.palabras[-1].texto.endswith((".", "?", "!"))
-        if pausa > PAUSA_PARRAFO and termina_frase and len(actual.texto) > LARGO_PARRAFO:
+        parrafo_largo = pausa > PAUSA_PARRAFO and termina_frase and len(actual.texto) > LARGO_PARRAFO
+        if pausa > PAUSA_CORTE or parrafo_largo:
             grupos.append(Intervencion(palabra.hablante, [palabra]))
         else:
             actual.palabras.append(palabra)
@@ -116,3 +119,45 @@ def agrupar(palabras: list[Palabra]) -> list[Intervencion]:
 def reloj(segundos: float) -> str:
     total = int(segundos)
     return f"{total // 3600:02d}:{total % 3600 // 60:02d}:{total % 60:02d}"
+
+
+def segundos(texto: str) -> float:
+    """Convierte «1:02:03», «02:03» o «123» (admite decimales: «02:03,5») en segundos."""
+    partes = texto.strip().replace(",", ".").split(":")
+    if not 1 <= len(partes) <= 3:
+        raise ValueError(f"«{texto}» no es una hora válida. Usa hh:mm:ss o mm:ss.")
+    try:
+        valores = [float(p) for p in partes]
+    except ValueError:
+        raise ValueError(f"«{texto}» no es una hora válida. Usa hh:mm:ss o mm:ss.") from None
+    total = 0.0
+    for valor in valores:
+        total = total * 60 + valor
+    return total
+
+
+def corregir_tramo(palabras: list[Palabra], inicio: float, fin: float, hablante: int) -> dict:
+    """Atribuye a `hablante` las palabras cuyo centro cae entre inicio y fin.
+
+    Devuelve cuántas palabras se han quitado a cada hablante anterior, para poder
+    avisar si el tramo abarcaba sin querer la intervención de otra persona.
+    """
+    if fin <= inicio:
+        raise ValueError(f"El tramo {reloj(inicio)}-{reloj(fin)} termina antes de empezar.")
+    quitadas: dict = {}
+    for palabra in palabras:
+        centro = (palabra.inicio + palabra.fin) / 2
+        if inicio <= centro <= fin and palabra.hablante != hablante:
+            quitadas[palabra.hablante] = quitadas.get(palabra.hablante, 0) + 1
+            palabra.hablante = hablante
+    return quitadas
+
+
+def unir_hablantes(palabras: list[Palabra], origen: int, destino: int) -> int:
+    """El sistema separó a una persona en dos: todo lo de `origen` pasa a `destino`."""
+    cambiadas = 0
+    for palabra in palabras:
+        if palabra.hablante == origen:
+            palabra.hablante = destino
+            cambiadas += 1
+    return cambiadas

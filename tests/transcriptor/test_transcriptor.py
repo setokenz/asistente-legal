@@ -16,7 +16,7 @@ from docx import Document
 
 from transcriptor import cli
 from transcriptor.audio import ErrorAudio, extraer, ruta_ffmpeg
-from transcriptor.modelo import Palabra, Transcripcion, agrupar, reloj
+from transcriptor.modelo import Palabra, Transcripcion, agrupar, corregir_tramo, reloj, segundos
 from transcriptor.motores import deepgram, local
 from transcriptor.salida import subtitulos
 
@@ -140,6 +140,34 @@ class Pruebas(unittest.TestCase):
         with self.assertRaisesRegex(deepgram.ErrorDeepgram, "clave de Deepgram no es válida"):
             deepgram.transcribir(extraer(self.video, self.carpeta / "b.flac"), "mala")
         self.assertEqual(cli.main([str(self.video)]), 1)
+
+    def test_corregir_hablantes_sin_volver_a_transcribir(self):
+        cli.main([str(self.video)])
+        ServidorFalso.recibido = {}
+        guardado = self.carpeta / "vista.transcripcion.json"
+        # «Con la» (3,0-3,8 s) es de la Magistrada; y el Hablante 2 resulta ser la misma persona que el 1.
+        self.assertEqual(cli.main([str(guardado), "--corregir", "00:03-3,7=1", "--nombres", "1=Magistrada"]), 0)
+        self.assertEqual(ServidorFalso.recibido, {})
+        texto = guardado.with_name("vista.transcripcion.txt").read_text(encoding="utf-8")
+        self.assertIn("[00:00:01] Magistrada:\nBuenos días. Con la\n\n[00:00:03] Hablante 2:\nvenia, señoría.", texto)
+        # Quedan guardadas en el .json: al volver a generar no hace falta repetirlas.
+        self.assertEqual(cli.main([str(guardado), "--unir", "2=1"]), 0)
+        recargada = Transcripcion.cargar(guardado)
+        self.assertEqual(recargada.hablantes(), [1])
+        self.assertEqual(len(recargada.intervenciones()), 2)  # la pausa de una hora abre párrafo con su hora
+
+    def test_correcciones_mal_escritas(self):
+        t = Transcripcion("v", "deepgram", "nova-3", "es", 10, [Palabra("hola", 1, 2, 1)])
+        for uniones, tramos in ((["9=1"], []), (["a=1"], []), ([], ["00:54=4"]), ([], ["01:13-00:54=4"]),
+                                ([], ["xx-00:54=4"])):
+            with self.assertRaises(ValueError):
+                cli._aplicar_correcciones(t, uniones, tramos)
+        self.assertEqual(segundos("1:02:03,5"), 3723.5)
+
+    def test_corregir_informa_de_a_quien_quita_palabras(self):
+        palabras = [Palabra("a", 0, 1, 1), Palabra("b", 1, 2, 2), Palabra("c", 2, 3, 3), Palabra("d", 3, 4, 2)]
+        self.assertEqual(corregir_tramo(palabras, 0, 4, 2), {1: 1, 3: 1})
+        self.assertEqual([p.hablante for p in palabras], [2, 2, 2, 2])
 
     def test_nombres_mal_escritos(self):
         with self.assertRaises(ValueError):

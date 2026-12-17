@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__
 from .audio import ErrorAudio, extraer
-from .modelo import Transcripcion
+from .modelo import Transcripcion, corregir_tramo, reloj, segundos, unir_hablantes
 from .motores import MOTORES
 from .motores.deepgram import ErrorDeepgram
 from .motores.local import ErrorLocal
@@ -32,6 +32,10 @@ def main(argumentos: list[str] | None = None) -> int:
     analizador.add_argument("--idioma", default="es", help="idioma de la grabación (por defecto, es)")
     analizador.add_argument("--hablantes", type=int, help="número de personas que hablan, si se sabe (solo motor local)")
     analizador.add_argument("--nombres", default="", help='quién es cada hablante: "1=Magistrada,2=Letrado actor"')
+    analizador.add_argument("--corregir", action="append", default=[], metavar="TRAMO=HABLANTE",
+                            help='atribuye un tramo a otro hablante: "00:54-01:13=4". Se puede repetir')
+    analizador.add_argument("--unir", action="append", default=[], metavar="HABLANTE=HABLANTE",
+                            help='el sistema partió a una persona en dos: "5=2" pasa todo lo del 5 al 2')
     analizador.add_argument("--terminos", default="",
                             help='nombres propios y palabras del caso: "Construcciones Levante,Llorens"')
     analizador.add_argument("--realzar", action="store_true",
@@ -62,6 +66,7 @@ def _ejecutar(opciones) -> int:
         base = entrada.stem + ".transcripcion"
 
     transcripcion.nombres.update(_leer_nombres(opciones.nombres))
+    _aplicar_correcciones(transcripcion, opciones.unir, opciones.corregir)
     rutas = escribir_todo(transcripcion, carpeta, base)
 
     intervenciones = transcripcion.intervenciones()
@@ -109,6 +114,35 @@ def _transcribir(entrada: Path, opciones) -> Transcripcion:
     if not palabras:
         raise ValueError("No se ha reconocido ninguna palabra. Comprueba que el vídeo tiene sonido.")
     return Transcripcion(entrada.name, opciones.motor, modelo, opciones.idioma, duracion, palabras)
+
+
+def _aplicar_correcciones(t: Transcripcion, uniones: list[str], tramos: list[str]) -> None:
+    """Las correcciones se guardan en el .json: se aplican una vez y quedan hechas."""
+    for orden in uniones:
+        origen, igual, destino = orden.partition("=")
+        if not igual or not origen.strip().isdigit() or not destino.strip().isdigit():
+            raise ValueError(f'No entiendo «{orden}» en --unir. El formato es "5=2".')
+        origen_n, destino_n = int(origen), int(destino)
+        if origen_n not in t.hablantes():
+            raise ValueError(f"En --unir: no hay ningún Hablante {origen_n} en la transcripción.")
+        cambiadas = unir_hablantes(t.palabras, origen_n, destino_n)
+        print(f"Unido: {t.nombre(origen_n)} pasa a ser {t.nombre(destino_n)} ({cambiadas} palabras).")
+        t.nombres.pop(str(origen_n), None)
+    for orden in tramos:
+        tramo, igual, hablante = orden.rpartition("=")
+        desde, guion, hasta = tramo.partition("-")
+        if not igual or not guion or not hablante.strip().isdigit():
+            raise ValueError(f'No entiendo «{orden}» en --corregir. El formato es "00:54-01:13=4".')
+        inicio, fin, numero = segundos(desde), segundos(hasta), int(hablante)
+        quitadas = corregir_tramo(t.palabras, inicio, fin, numero)
+        print(f"Corregido: {reloj(inicio)}-{reloj(fin)} es de {t.nombre(numero)}.")
+        if not quitadas:
+            print("  Ninguna palabra cambia: revisa las horas.")
+        for anterior, cuantas in quitadas.items():
+            print(f"  {cuantas} palabras dejan de ser de {t.nombre(anterior)}.")
+        if len(quitadas) > 1:
+            print("  Atención: el tramo quita palabras a más de una persona. Comprueba que no "
+                  "abarca la intervención de otra; si es así, divídelo en tramos más cortos.")
 
 
 def _lista(texto: str) -> list[str]:

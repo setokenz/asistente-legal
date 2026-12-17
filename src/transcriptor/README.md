@@ -42,6 +42,17 @@ Al terminar muestra la primera frase de cada hablante para reconocerlos. Para po
 transcriptor vista.transcripcion.json --nombres "1=Magistrada,2=Letrado actor,3=Testigo"
 ```
 
+### Corregir quién habla
+
+La atribución de hablantes falla, sobre todo con voces lejanas y en los cambios de turno. Se corrige sobre el .json, sin volver a transcribir ni pagar, y las correcciones quedan guardadas:
+
+```bash
+transcriptor vista.transcripcion.json --corregir "00:54-00:59=4" --corregir "01:07-01:12=4"
+```
+
+- `--corregir "INICIO-FIN=HABLANTE"`: todo lo dicho en ese tramo es de ese hablante. Se puede repetir. Las horas valen como `01:02:03`, `02:03` o `02:03,5`. Si el tramo quita palabras a más de una persona, el programa avisa: suele ser señal de que abarca la intervención de otra.
+- `--unir "5=2"`: el sistema ha partido a una persona en dos; todo lo del Hablante 5 pasa al 2.
+
 Opciones útiles:
 
 - `--terminos "Construcciones Levante,Llorens,Ferrer"`: nombres de partes, testigos, empresas y palabras técnicas del caso. Mejora mucho cómo se escriben los nombres propios.
