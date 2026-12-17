@@ -7,7 +7,7 @@ paquete/
 pruebas/
 
 # Imagen de firma de cada usuario: nunca se publica
-src/FirmaWord/Recursos/
+apps/fastsign/src/FastSign/Recursos/
 
 # Entorno
 .vs/

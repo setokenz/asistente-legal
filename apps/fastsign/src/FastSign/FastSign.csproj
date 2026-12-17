@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>FastSign</AssemblyName>
+    <RootNamespace>FastSign</RootNamespace>
+    <Version>1.2.0</Version>
+    <!-- Icono del ejecutable (Explorador) y de la ventana (barra de tareas). -->
+    <ApplicationIcon>FastSign.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="FastSign.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="itext" Version="9.*" />
+    <PackageReference Include="itext.bouncy-castle-adapter" Version="9.*" />
+  </ItemGroup>
+
+</Project>

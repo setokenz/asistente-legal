@@ -1,0 +1,207 @@
+<Window x:Class="FastSign.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FastSign" Icon="FastSign.ico" Width="1260" Height="920" MinWidth="960" MinHeight="620"
+        Background="{StaticResource FondoVisor}" Foreground="{StaticResource Tinta}"
+        FontFamily="{StaticResource Letra}" UseLayoutRounding="True"
+        WindowStartupLocation="CenterScreen" Loaded="AlCargar" Closing="AlCerrar"
+        PreviewKeyDown="AlPulsarTecla">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="356"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Documento -->
+        <Grid Grid.Column="0">
+            <ScrollViewer x:Name="Visor" Background="{StaticResource FondoVisor}" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Auto" ScrollChanged="AlDesplazar">
+                <StackPanel x:Name="Paginas" HorizontalAlignment="Center" Margin="32,84,32,64"/>
+            </ScrollViewer>
+
+            <!-- Barra flotante: página actual, ir al inicio o al final y tamaño -->
+            <Grid x:Name="Barra" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,18,0,0"
+                  Visibility="Collapsed">
+            <Border Style="{StaticResource SombraPildora}"/>
+            <Border Style="{StaticResource Pildora}" Padding="6">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="IndicadorPagina" FontSize="13" Foreground="{StaticResource Tenue}"
+                               VerticalAlignment="Center" Margin="12,0,10,0" MinWidth="92" TextAlignment="Center"/>
+                    <Border Width="1" Height="18" Background="{StaticResource Separador}" Margin="2,0,4,0"/>
+                    <Button Style="{StaticResource BotonBarra}" Click="AlIrAlInicio"
+                            ToolTip="Ir a la primera página (Inicio)">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M3,2 H13 M8,14 V5 M4,8.5 L8,4.5 L12,8.5" Stroke="{StaticResource Tinta}"
+                                  StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round" Width="16" Height="16" VerticalAlignment="Center"/>
+                            <TextBlock Text="Inicio" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource BotonBarraDestacado}" Click="AlIrAlFinal" Margin="2,0,0,0"
+                            ToolTip="Ir a la última página, donde suele ir la firma (Fin)">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M8,2 V11 M4,7.5 L8,11.5 L12,7.5 M3,14 H13" Stroke="White"
+                                  StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round" Width="16" Height="16" VerticalAlignment="Center"/>
+                            <TextBlock Text="Ir al final" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Height="18" Background="{StaticResource Separador}" Margin="6,0,4,0"/>
+                    <Button x:Name="BotonAlejar" Style="{StaticResource BotonBarra}" Padding="0" Content="−"
+                            FontSize="16" Click="AlAlejar" ToolTip="Reducir"/>
+                    <TextBlock x:Name="IndicadorZoom" Text="100 %" FontSize="13" Foreground="{StaticResource Tenue}"
+                               VerticalAlignment="Center" MinWidth="48" TextAlignment="Center"/>
+                    <Button x:Name="BotonAcercar" Style="{StaticResource BotonBarra}" Padding="0" Content="+"
+                            FontSize="16" Click="AlAcercar" ToolTip="Ampliar"/>
+                </StackPanel>
+            </Border>
+            </Grid>
+
+            <!-- Aviso flotante: qué falta por hacer o dónde ha quedado la firma -->
+            <Grid x:Name="Aviso" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24,0,24,20">
+            <Border Style="{StaticResource SombraPildora}"/>
+            <Border Style="{StaticResource Pildora}" Padding="16,10">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse x:Name="AvisoPunto" Width="8" Height="8" Fill="{StaticResource Petroleo}"
+                             VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="AvisoTexto" FontSize="13" VerticalAlignment="Center"
+                               Foreground="{StaticResource Tinta}" Text="Cargando el documento…"/>
+                </StackPanel>
+            </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Panel de firma -->
+        <Border Grid.Column="1" Background="{StaticResource FondoPanel}" BorderBrush="{StaticResource Separador}"
+                BorderThickness="1,0,0,0">
+            <DockPanel Margin="20,22,20,16">
+                <StackPanel DockPanel.Dock="Bottom">
+                    <!-- Aviso de versión nueva: solo aparece si la hay -->
+                    <Border x:Name="AvisoVersion" Visibility="Collapsed" Background="{StaticResource PetroleoClaro}"
+                            CornerRadius="10" Padding="12,10" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AvisoVersionTitulo" FontSize="13" FontWeight="SemiBold"
+                                       TextWrapping="Wrap" Text="Hay una versión nueva de FastSign"/>
+                            <TextBlock x:Name="AvisoVersionDetalle" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                       Foreground="{StaticResource Grafito}"
+                                       Text="Se instala en un minuto. Te pedirá cerrar Word."/>
+                            <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                                <Button x:Name="BotonActualizar" Content="Actualizar ahora"
+                                        Style="{StaticResource BotonBarraDestacado}" Click="AlActualizar"/>
+                                <Button x:Name="BotonMasTarde" Content="Más tarde" Style="{StaticResource BotonBarra}"
+                                        Foreground="{StaticResource Petroleo}" Margin="4,0,0,0" Click="AlPosponer"
+                                        ToolTip="Volverá a avisarte mañana"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="Estado" Style="{StaticResource TextoTenue}" TextAlignment="Center"
+                               Margin="0,12,0,10"/>
+                    <Button x:Name="BotonFirmar" Content="Firmar y guardar" Height="46"
+                            HorizontalAlignment="Stretch" IsEnabled="False" IsDefault="True"
+                            Style="{StaticResource BotonPrincipal}" Click="AlFirmar"/>
+
+                    <!-- Cortesía -->
+                    <TextBlock FontSize="11" Foreground="{StaticResource Tenue}" TextWrapping="Wrap"
+                               TextAlignment="Center" Margin="0,12,0,0">
+                        Una herramienta de cortesía de
+                        <Run FontWeight="SemiBold" Foreground="{StaticResource Tinta}" Text="Táctica Legal"/>, abogados
+                        <LineBreak/>
+                        <Hyperlink NavigateUri="https://tacticalegal.pro" RequestNavigate="AlAbrirEnlace"
+                                   Foreground="{StaticResource Petroleo}">tacticalegal.pro</Hyperlink>
+                        <Run Text="  ·  "/>
+                        <Hyperlink NavigateUri="https://asistentelegal.si" RequestNavigate="AlAbrirEnlace"
+                                   Foreground="{StaticResource Petroleo}">asistentelegal.si</Hyperlink>
+                    </TextBlock>
+                </StackPanel>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,-8,0" Padding="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="Firmar documento" FontFamily="{StaticResource LetraTitulo}"
+                                   FontSize="22" FontWeight="SemiBold" Margin="4,0,0,0"/>
+                        <TextBlock x:Name="NombreDocumento" Style="{StaticResource TextoTenue}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="4,3,0,0"/>
+
+                        <TextBlock Text="SELECCIONA EL PERFIL" Style="{StaticResource TituloSeccion}"/>
+                        <Border Style="{StaticResource Tarjeta}" Padding="14,12,14,6">
+                            <StackPanel>
+                                <ComboBox x:Name="ListaPerfiles" HorizontalAlignment="Stretch"
+                                          SelectionChanged="AlCambiarPerfil"
+                                          ToolTip="Cada perfil guarda su certificado, su texto, su imagen y si firma todas las páginas"/>
+                                <TextBlock x:Name="AyudaPerfil" Style="{StaticResource TextoTenue}" Margin="0,7,0,0"
+                                           Text="Lo que cambies más abajo se guarda solo en este perfil."/>
+                                <!-- Tras crear un perfil: explica que hay que cambiar sus ajustes -->
+                                <Border x:Name="AvisoPerfilNuevo" Visibility="Collapsed" CornerRadius="8"
+                                        Background="{StaticResource PetroleoClaro}" Padding="10,8" Margin="0,8,0,0">
+                                    <TextBlock x:Name="AvisoPerfilNuevoTexto" FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{StaticResource Tinta}"/>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="-12,6,0,0">
+                                    <Button Content="Nuevo" Style="{StaticResource BotonBarra}"
+                                            Foreground="{StaticResource Petroleo}" Click="AlNuevoPerfil"
+                                            ToolTip="Crea un perfil a partir de los ajustes actuales"/>
+                                    <Button Content="Renombrar" Style="{StaticResource BotonBarra}"
+                                            Foreground="{StaticResource Petroleo}" Click="AlRenombrarPerfil"/>
+                                    <Button x:Name="BotonEliminarPerfil" Content="Eliminar"
+                                            Style="{StaticResource BotonBarra}" Foreground="{StaticResource Petroleo}"
+                                            Click="AlEliminarPerfil"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="SELECCIONA EL CERTIFICADO" Style="{StaticResource TituloSeccion}"/>
+                        <Border Style="{StaticResource Tarjeta}">
+                            <StackPanel>
+                                <ComboBox x:Name="ListaCertificados" HorizontalAlignment="Stretch"
+                                          SelectionChanged="AlCambiarCertificado"/>
+                                <TextBlock x:Name="DetalleCertificado" Style="{StaticResource TextoTenue}"
+                                           Margin="0,7,0,0"/>
+                                <Border Height="1" Background="{StaticResource Separador}" Margin="0,11"/>
+                                <CheckBox x:Name="CasillaPredeterminado" Content="Usarlo siempre en este perfil"
+                                          Style="{StaticResource Interruptor}" Click="AlMarcarPredeterminado"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="DÓNDE FIRMAR" Style="{StaticResource TituloSeccion}"/>
+                        <Border Background="{StaticResource Pista}" CornerRadius="10" Padding="3">
+                            <UniformGrid Columns="2">
+                                <RadioButton x:Name="OpcionUnaPagina" Content="Solo una página" IsChecked="True"
+                                             GroupName="Alcance" Style="{StaticResource Segmento}"
+                                             Click="AlCambiarAlcance"/>
+                                <RadioButton x:Name="OpcionTodas" Content="Todas las páginas"
+                                             GroupName="Alcance" Style="{StaticResource Segmento}"
+                                             Click="AlCambiarAlcance"/>
+                            </UniformGrid>
+                        </Border>
+                        <TextBlock x:Name="DetalleAlcance" Style="{StaticResource TextoTenue}" Margin="4,7,0,0"/>
+
+                        <TextBlock Text="ASPECTO DE LA FIRMA" Style="{StaticResource TituloSeccion}"/>
+                        <Border Style="{StaticResource Tarjeta}">
+                            <StackPanel>
+                                <CheckBox x:Name="CasillaImagen" Content="Incluir imagen"
+                                          Style="{StaticResource Interruptor}" Click="AlCambiarAspecto"/>
+                                <Border x:Name="MarcoMiniatura" Background="{StaticResource FondoPanel}"
+                                        CornerRadius="8" Height="72" Padding="8" Margin="0,11,0,0">
+                                    <Grid>
+                                        <Image x:Name="Miniatura" Stretch="Uniform"/>
+                                        <TextBlock x:Name="SinImagen" Text="Sin imagen"
+                                                   Style="{StaticResource TextoTenue}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                                <Button Content="Elegir imagen…" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                        Click="AlElegirImagen"
+                                        ToolTip="La imagen elegida queda como predeterminada para las siguientes firmas"/>
+                                <Border Height="1" Background="{StaticResource Separador}" Margin="0,12"/>
+                                <TextBlock Text="Texto" Style="{StaticResource TextoTenue}" Margin="0,0,0,5"/>
+                                <TextBox x:Name="CajaTexto" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="78"
+                                         VerticalScrollBarVisibility="Auto" TextChanged="AlCambiarTexto"/>
+                                <TextBlock Style="{StaticResource TextoTenue}" Margin="0,7,0,0"
+                                           Text="Puedes usar {nombre}, {fecha}, {nif} y {emisor}. El nombre sale sin el DNI."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>
