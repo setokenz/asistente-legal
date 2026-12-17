@@ -20,6 +20,10 @@ local = ["whisperx>=3.8"]
 
 [project.scripts]
 transcriptor = "transcriptor.cli:main"
+transcriptor-interfaz = "transcriptor.web:main"
 
 [tool.setuptools.packages.find]
 include = ["transcriptor*"]
+
+[tool.setuptools.package-data]
+transcriptor = ["interfaz/*"]

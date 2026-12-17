@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>Transcriptor de vistas</title>
+<link rel="stylesheet" href="/estilos.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="cabecera">
+  <div class="ancho cabecera__fila">
+    <h1 class="marca">Transcriptor <span>de vistas</span></h1>
+    <button type="button" class="boton boton--texto" id="boton-clave">Clave de Deepgram</button>
+  </div>
+</header>
+
+<main id="inicio" class="ancho">
+  <div class="aviso aviso--clave" id="aviso-clave" hidden>
+    <p>Para transcribir con Deepgram falta tu clave.</p>
+    <button type="button" class="boton" id="poner-clave">Escribir la clave</button>
+  </div>
+
+  <section class="bloque">
+    <h2>Nueva transcripción</h2>
+    <div class="opciones">
+      <label class="campo campo--ancho">
+        <span class="campo__etiqueta">Nombres propios y términos del caso <em>opcional</em></span>
+        <textarea id="terminos" rows="2" placeholder="Construcciones Levante, Llorens, Ferrer, cláusula suelo"></textarea>
+        <span class="campo__ayuda">Partes, testigos, peritos, empresas y palabras técnicas, separados por comas. Mejora mucho cómo se escriben.</span>
+      </label>
+      <label class="campo">
+        <span class="campo__etiqueta">Dónde se transcribe</span>
+        <select id="motor">
+          <option value="deepgram-eu">Deepgram, servidor en la UE</option>
+          <option value="deepgram-us">Deepgram, servidor en EE. UU.</option>
+          <option value="local">En este ordenador (código abierto)</option>
+        </select>
+      </label>
+      <label class="campo" id="campo-hablantes" hidden>
+        <span class="campo__etiqueta">Personas que hablan <em>si lo sabes</em></span>
+        <input id="hablantes" type="number" min="1" max="30" inputmode="numeric">
+      </label>
+      <div class="casillas">
+        <label class="casilla" id="casilla-mejora">
+          <input type="checkbox" id="excluir" checked>
+          <span>Excluir la grabación del programa de mejora de modelos de Deepgram <small>(puede encarecer el minuto)</small></span>
+        </label>
+        <label class="casilla">
+          <input type="checkbox" id="realzar">
+          <span>Realzar voces bajas <small>(solo si en una primera pasada faltan palabras: puede confundir hablantes)</small></span>
+        </label>
+      </div>
+    </div>
+
+    <label class="zona" id="zona" tabindex="0">
+      <input type="file" id="archivos" multiple accept="video/*,audio/*,.mkv,.mts">
+      <span class="zona__titulo">Arrastra aquí los vídeos del juicio</span>
+      <span class="zona__texto">MP4, MKV u otros formatos de vídeo o audio. Puedes soltar varios a la vez. También puedes hacer clic para elegirlos.</span>
+    </label>
+    <p class="nota">Con Deepgram solo se envía el sonido, no la imagen. El vídeo no se modifica.</p>
+  </section>
+
+  <section class="bloque">
+    <h2>Transcripciones</h2>
+    <ul class="lista" id="lista"></ul>
+    <p class="nota" id="carpeta"></p>
+  </section>
+</main>
+
+<main id="editor" class="ancho" hidden>
+  <div class="barra">
+    <button type="button" class="boton boton--texto" id="volver">← Transcripciones</button>
+    <div class="barra__acciones">
+      <button type="button" class="boton boton--texto" id="deshacer" disabled>Deshacer</button>
+      <button type="button" class="boton boton--texto" id="abrir">Abrir carpeta</button>
+      <button type="button" class="boton" id="word">Descargar Word</button>
+    </div>
+  </div>
+  <h2 id="titulo"></h2>
+  <p class="nota" id="ficha"></p>
+
+  <div class="reproductor">
+    <audio id="audio" controls preload="metadata"></audio>
+  </div>
+
+  <section class="hablantes">
+    <h3>Quién habla</h3>
+    <p class="nota">Escribe el nombre de cada hablante. Para oír a cada uno, pulsa ▶.</p>
+    <ul id="hablantes-lista"></ul>
+  </section>
+
+  <div class="aviso">
+    <p><strong>Para corregir:</strong> si una intervención es de otra persona, cámbiala en su desplegable. Si a mitad de párrafo habla otra persona, pulsa en la palabra donde empieza. Las palabras <mark>resaltadas</mark> son dudosas, pero también puede haber errores sin resaltar: coteja con la grabación antes de citar.</p>
+  </div>
+
+  <div id="texto" class="texto"></div>
+</main>
+
+<div class="menu" id="menu" role="menu" hidden></div>
+
+<dialog id="dialogo-clave">
+  <form method="dialog" id="form-clave">
+    <h3>Clave de Deepgram</h3>
+    <p>Se guarda solo en este ordenador. La encontrarás en console.deepgram.com, en «API Keys».</p>
+    <input type="password" id="clave" autocomplete="off" placeholder="Pega aquí la clave" required>
+    <p class="error" id="error-clave"></p>
+    <div class="dialogo__botones">
+      <button type="button" class="boton boton--texto" id="cancelar-clave">Cancelar</button>
+      <button type="submit" class="boton">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="mensaje" id="mensaje" role="status" hidden></div>
+</body>
+</html>

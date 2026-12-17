@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -14,9 +13,8 @@ from .modelo import Transcripcion, corregir_tramo, reloj, segundos, unir_hablant
 from .motores import MOTORES
 from .motores.deepgram import ErrorDeepgram
 from .motores.local import ErrorLocal
+from .proceso import transcribir_audio
 from .salida import escribir_todo
-
-CARPETA_PROGRAMA = Path(__file__).resolve().parent.parent
 
 
 def main(argumentos: list[str] | None = None) -> int:
@@ -97,40 +95,14 @@ def _ejecutar(entrada: Path, opciones) -> int:
 
 
 def _transcribir(entrada: Path, opciones) -> Transcripcion:
-    _cargar_env()
     with tempfile.TemporaryDirectory() as temporal:
         print(f"1/2  Extrayendo el sonido de {entrada.name}…")
         audio = extraer(entrada, Path(temporal) / "audio.flac", realzar=opciones.realzar)
-        megas = audio.stat().st_size / 1e6
-        if opciones.motor == "deepgram":
-            from .motores import deepgram
-
-            clave = os.environ.get("DEEPGRAM_API_KEY")
-            if not clave:
-                raise ValueError(
-                    "Falta la clave de Deepgram. Escríbela en un archivo llamado .env, "
-                    f"en la carpeta {CARPETA_PROGRAMA}, con esta línea: DEEPGRAM_API_KEY=tu_clave"
-                )
-            donde = "la UE" if opciones.servidor == "eu" else "EE. UU."
-            print(f"2/2  Enviando {megas:.0f} MB a Deepgram ({donde}) y esperando la transcripción…")
-            palabras, modelo, duracion = deepgram.transcribir(
-                audio, clave, opciones.idioma, opciones.modelo, _lista(opciones.terminos),
-                opciones.servidor, not opciones.permitir_mejora,
-            )
-            modelo += f", servidor {opciones.servidor.upper()}"
-            if not opciones.permitir_mejora:
-                modelo += ", excluida del programa de mejora"
-        else:
-            from .motores import local
-
-            print("2/2  Transcribiendo en este ordenador (puede tardar bastante)…")
-            palabras, modelo, duracion = local.transcribir(
-                audio, os.environ.get("HF_TOKEN"), opciones.idioma, opciones.modelo, opciones.hablantes,
-                _lista(opciones.terminos),
-            )
-    if not palabras:
-        raise ValueError("No se ha reconocido ninguna palabra. Comprueba que el vídeo tiene sonido.")
-    return Transcripcion(entrada.name, opciones.motor, modelo, opciones.idioma, duracion, palabras)
+        return transcribir_audio(
+            audio, entrada.name, opciones.motor, opciones.idioma, opciones.modelo,
+            _lista(opciones.terminos), opciones.servidor, not opciones.permitir_mejora,
+            opciones.hablantes, aviso=lambda texto: print(f"2/2  {texto}"),
+        )
 
 
 def _aplicar_correcciones(t: Transcripcion, uniones: list[str], tramos: list[str]) -> None:
@@ -174,15 +146,3 @@ def _leer_nombres(texto: str) -> dict[str, str]:
             raise ValueError(f'No entiendo «{trozo}» en --nombres. El formato es "1=Magistrada,2=Letrado".')
         nombres[str(int(numero))] = nombre.strip()
     return nombres
-
-
-def _cargar_env() -> None:
-    """Lee las claves de un archivo .env de la carpeta actual o de la del programa."""
-    for carpeta in (Path.cwd(), CARPETA_PROGRAMA):
-        archivo = carpeta / ".env"
-        if not archivo.is_file():
-            continue
-        for linea in archivo.read_text(encoding="utf-8-sig").splitlines():
-            clave, igual, valor = linea.strip().partition("=")
-            if igual and clave and not clave.startswith("#"):
-                os.environ.setdefault(clave.strip(), valor.strip().strip("\"'"))

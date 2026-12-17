@@ -29,10 +29,25 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 ### Use on Windows
 
 1. Install [Python](https://www.python.org/downloads/), ticking «Add python.exe to PATH».
-2. In this folder, copy `.env.ejemplo` to a file named `.env` and write your Deepgram key in it.
-3. Drag the video onto **Transcribir.cmd**. You can drag several videos at once (for example, the parts of one hearing); each gets its own documents, next to the video.
+2. Double-click **Abrir Transcriptor.cmd**. The first time it installs what it needs. The app opens in your browser; keep the black window open while you use it.
+3. Click «Clave de Deepgram» and paste your key. It is stored only on your computer.
+4. Optionally, type the names of the parties, witnesses and companies of the case.
+5. Drag the videos onto the dotted box. You can drop several at once (for example, the parts of one hearing).
+6. When a transcript is ready, click «Abrir»:
+   - Name each speaker. ▶ plays the first time each one speaks.
+   - If a paragraph belongs to someone else, change it in its drop-down.
+   - If someone else starts talking in the middle of a paragraph, click the word where they start.
+   - ▶ next to each paragraph plays the recording from that point.
+   - «Deshacer» undoes the last change.
+7. Click «Descargar Word».
+
+Everything is saved in `Documents\Transcripciones`, one folder per recording, with its sound (for listening while correcting) and its documents. The copy of the video is not kept.
+
+The app runs on your own computer and only listens to it: it is not reachable from other computers.
 
 ### Use from the command line
+
+Everything above can also be done with commands.
 
 ```bash
 pip install ./apps/transcriptor
