@@ -98,6 +98,15 @@ public sealed class AppConfig
     /// <summary>Última versión publicada que se vio en esa consulta (p. ej. «v1.1»).</summary>
     public string UltimaVersionPublicada { get; set; } = "";
 
+    /// <summary>Dirección del paquete de esa versión en GitHub. Vacío = no hay paquete instalable.</summary>
+    public string PaquetePublicado { get; set; } = "";
+
+    /// <summary>Huella SHA-256 que GitHub publica de ese paquete; la descarga debe coincidir.</summary>
+    public string HuellaPaquetePublicado { get; set; } = "";
+
+    /// <summary>Hasta cuándo no se muestra el aviso, tras pulsar «Más tarde».</summary>
+    public DateTime AvisoPospuestoHasta { get; set; }
+
     private static string Ruta =>Path.Combine(CarpetaDatos, "config.json");
 
     private static readonly JsonSerializerOptions Opciones = new() { WriteIndented = true };

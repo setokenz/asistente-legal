@@ -51,6 +51,7 @@ public partial class MainWindow : Window
     private int _paginaFirma = -1;
     private bool _colocada;
     private bool _firmado;
+    private VersionNueva? _versionNueva;
 
     public MainWindow()
     {
@@ -186,10 +187,63 @@ public partial class MainWindow : Window
     private async Task ComprobarVersionNuevaAsync()
     {
         if (await Actualizaciones.ComprobarAsync(_cfg) is not { } nueva) return;
-        AvisoVersionTexto.Text = $"Hay una versión nueva de FastSign ({nueva.Numero}). ";
-        EnlaceVersion.NavigateUri = new Uri(nueva.Enlace);
+        _versionNueva = nueva;
+        AvisoVersionTitulo.Text = $"Hay una versión nueva de FastSign ({nueva.Numero})";
+        if (nueva.Paquete is null)
+        {
+            // Publicada sin el paquete que sabemos instalar: se ofrece la página de descarga.
+            AvisoVersionDetalle.Text = "Descárgala desde la web e instálala como la primera vez.";
+            BotonActualizar.Content = "Descargar";
+        }
         AvisoVersion.Visibility = Visibility.Visible;
     }
+
+    /// <summary>«Más tarde»: el aviso no vuelve a salir hasta mañana.</summary>
+    private void AlPosponer(object sender, RoutedEventArgs e)
+    {
+        Actualizaciones.Posponer(_cfg);
+        AvisoVersion.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Descarga la versión nueva, comprueba que es la publicada y deja lanzada su instalación,
+    /// que esperará a que se cierren esta ventana y Word.
+    /// </summary>
+    private async void AlActualizar(object sender, RoutedEventArgs e)
+    {
+        if (_versionNueva is not { } nueva) return;
+        if (nueva.Paquete is null)
+        {
+            AbrirWeb(nueva.Enlace);
+            return;
+        }
+        if (_colocada && MessageBox.Show(this,
+                "Para actualizar se cerrará esta ventana y el documento quedará sin firmar. ¿Continuar?",
+                "Actualizar FastSign", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            return;
+
+        BotonActualizar.IsEnabled = BotonMasTarde.IsEnabled = false;
+        var progreso = new Progress<int>(p => AvisoVersionDetalle.Text = $"Descargando… {p} %");
+        try
+        {
+            AvisoVersionDetalle.Text = "Descargando…";
+            var preparada = await Actualizaciones.PrepararAsync(nueva.Paquete, progreso);
+            Actualizaciones.LanzarInstalacion(preparada, nueva.Numero);
+        }
+        catch (Exception ex)
+        {
+            BotonActualizar.IsEnabled = BotonMasTarde.IsEnabled = true;
+            AvisoVersionDetalle.Text = "No se ha podido actualizar. No se ha cambiado nada.";
+            if (MessageBox.Show(this, ex.Message + "\n\n¿Quieres abrir la página de descarga para instalarla a mano?",
+                    "No se pudo actualizar", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+                AbrirWeb(nueva.Enlace);
+            return;
+        }
+        Close();
+    }
+
+    private static void AbrirWeb(string enlace) =>
+        Process.Start(new ProcessStartInfo(enlace) { UseShellExecute = true });
 
     private void MostrarPaginas()
     {

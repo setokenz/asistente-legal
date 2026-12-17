@@ -28,6 +28,19 @@ Comprobar("Sin aviso: etiqueta vacía o rara", !Actualizaciones.EsMasNueva("", v
 Comprobar("La versión del programa es 1.2", Actualizaciones.VersionInstalada.ToString(2) == "1.2",
     $"({Actualizaciones.VersionInstalada})");
 
+// 0 bis. «Actualizar ahora»: solo se acepta el paquete de este repositorio y con su huella.
+const string UrlPaquete = "https://github.com/setokenz/asistente-legal/releases/download/v1.3/FastSign-windows-x64.zip";
+string Publicacion(string nombre, string url, string? huella) =>
+    "{\"tag_name\":\"v1.3\",\"assets\":[{\"name\":\"" + nombre + "\",\"browser_download_url\":\"" + url + "\"" +
+    (huella is null ? "" : ",\"digest\":\"" + huella + "\"") + "}]}";
+string huellaPrueba = "sha256:" + new string('a', 64);
+Comprobar("Actualizar: paquete válido",
+    Actualizaciones.LeerPublicacion(Publicacion("FastSign-windows-x64.zip", UrlPaquete, huellaPrueba)).Paquete is not null);
+Comprobar("Actualizar: paquete de otro sitio rechazado",
+    Actualizaciones.LeerPublicacion(Publicacion("FastSign-windows-x64.zip", "https://ejemplo.com/FastSign-windows-x64.zip", huellaPrueba)).Paquete is null);
+Comprobar("Actualizar: paquete sin huella rechazado",
+    Actualizaciones.LeerPublicacion(Publicacion("FastSign-windows-x64.zip", UrlPaquete, null)).Paquete is null);
+
 // 1. Word exporta a PDF un documento con fuentes que no son las estándar de PDF.
 string pdf;
 dynamic word = Activator.CreateInstance(Type.GetTypeFromProgID("Word.Application")!)!;

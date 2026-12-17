@@ -78,13 +78,21 @@
                 <StackPanel DockPanel.Dock="Bottom">
                     <!-- Aviso de versión nueva: solo aparece si la hay -->
                     <Border x:Name="AvisoVersion" Visibility="Collapsed" Background="{StaticResource PetroleoClaro}"
-                            CornerRadius="10" Padding="12,9" Margin="0,12,0,0">
-                        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Tinta}">
-                            <Run x:Name="AvisoVersionTexto" Text="Hay una versión nueva de FastSign."/>
-                            <Hyperlink x:Name="EnlaceVersion" NavigateUri="https://asistentelegal.si/fastsign/"
-                                       RequestNavigate="AlAbrirEnlace"
-                                       Foreground="{StaticResource Petroleo}">Descargar</Hyperlink>
-                        </TextBlock>
+                            CornerRadius="10" Padding="12,10" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AvisoVersionTitulo" FontSize="13" FontWeight="SemiBold"
+                                       TextWrapping="Wrap" Text="Hay una versión nueva de FastSign"/>
+                            <TextBlock x:Name="AvisoVersionDetalle" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                       Foreground="{StaticResource Grafito}"
+                                       Text="Se instala en un minuto. Te pedirá cerrar Word."/>
+                            <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                                <Button x:Name="BotonActualizar" Content="Actualizar ahora"
+                                        Style="{StaticResource BotonBarraDestacado}" Click="AlActualizar"/>
+                                <Button x:Name="BotonMasTarde" Content="Más tarde" Style="{StaticResource BotonBarra}"
+                                        Foreground="{StaticResource Petroleo}" Margin="4,0,0,0" Click="AlPosponer"
+                                        ToolTip="Volverá a avisarte mañana"/>
+                            </StackPanel>
+                        </StackPanel>
                     </Border>
                     <TextBlock x:Name="Estado" Style="{StaticResource TextoTenue}" TextAlignment="Center"
                                Margin="0,12,0,10"/>
