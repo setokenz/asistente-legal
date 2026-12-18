@@ -296,6 +296,7 @@ function pintarTexto() {
     return `<article class="turno" data-k="${k}" style="--color:${color(it.h)}">
       <div class="turno__cabecera">
         <button type="button" class="hora" data-desde="${it.inicio}" title="Escuchar desde aquí">▶ ${reloj(it.inicio)}</button>
+        <span class="punto" aria-hidden="true"></span>
         <select data-k="${k}" aria-label="Quién habla">${opcionesHablante(it.h)}</select>
       </div>
       <p class="turno__texto">${palabras}</p>
