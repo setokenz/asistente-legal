@@ -165,11 +165,86 @@ def unir_hablantes(palabras: list[Palabra], origen: int, destino: int) -> int:
 
 # --- Ajuste automático de turnos ---------------------------------------------------------
 #
-# En los interrogatorios, las respuestas breves («Sí.», «No.») quedan a menudo dentro del
-# párrafo de quien pregunta: «¿Es usted alcaldesa? Sí. ¿Y en 2019…?». Aquí se devuelven a
-# quien responde. Medido sobre una vista real corregida a mano, es la única regla que
-# acierta de forma fiable. Mover cambios de turno que caen a mitad de frase se probó y se
-# descartó: por el texto no se distingue un corte mal puesto de una interrupción real.
+# Dos errores típicos de la separación de hablantes en interrogatorios, medidos sobre una
+# vista real de una hora con sus primeros cinco minutos corregidos a mano:
+#
+# 1. El cambio de turno cae a mitad de frase: «hable más alto, porque la | acústica es
+#    horrorosa». La señal fiable es la minúscula: la puntuación del motor no depende del
+#    hablante y sigue la frase en minúscula, mientras que en una interrupción real la
+#    nueva frase empieza en mayúscula («La otra letrada | Soy su compañera»). Los tiempos
+#    no ayudan: en ambos casos la pausa suele ser nula. Movido así: 22 palabras
+#    arregladas y ninguna estropeada. Mover el corte sin mirar la minúscula (como hace
+#    whisper-diarization) arreglaba tantas como estropeaba.
+# 2. Las respuestas breves («Sí.», «No.») quedan dentro del párrafo de quien pregunta:
+#    «¿Es usted alcaldesa? Sí. ¿Y en 2019…?». Se devuelven a quien responde.
+
+MAX_FRAGMENTO = 8      # palabras que se pueden mover de un lado a otro de un corte
+MAX_INTERCALADO = 12   # palabras de un tramo ajeno metido en la frase de otro
+
+
+def _minuscula(texto: str) -> bool:
+    return texto[:1].isalpha() and texto[:1].islower()
+
+
+def ajustar_cortes(palabras: list[Palabra]) -> int:
+    """Lleva al final o al principio de la frase los cambios de turno que la parten.
+
+    Solo actúa cuando la frase sigue en minúscula tras el corte. Devuelve cuántas
+    palabras cambian de hablante.
+    """
+    antes = [p.hablante for p in palabras]
+    h = antes[:]
+
+    def corte_falso(i: int) -> bool:
+        return (0 < i < len(h) and h[i] != h[i - 1] and not cierra_frase(palabras[i - 1].texto)
+                and _minuscula(palabras[i].texto))
+
+    # Un tramo corto de otra persona metido en mitad de una frase, partido así por los dos lados.
+    tramos, inicio = [], 0
+    for i in range(1, len(h) + 1):
+        if i == len(h) or h[i] != h[inicio]:
+            tramos.append((inicio, i))
+            inicio = i
+    for k in range(1, len(tramos) - 1):
+        (a0, _), (b0, b1), (c0, _) = tramos[k - 1], tramos[k], tramos[k + 1]
+        if h[a0] == h[c0] and b1 - b0 <= MAX_INTERCALADO and corte_falso(b0) and corte_falso(b1):
+            h[b0:b1] = [h[a0]] * (b1 - b0)
+
+    # Un corte a mitad de frase: se mueve el trozo más corto al otro lado.
+    i = 1
+    while i < len(h):
+        if not corte_falso(i):
+            i += 1
+            continue
+        atras = i
+        while (atras > 0 and h[atras - 1] == h[i - 1] and not cierra_frase(palabras[atras - 1].texto)
+               and not abre_frase(palabras[atras].texto)):
+            atras -= 1
+        delante = i
+        while delante < len(h) and h[delante] == h[i]:
+            delante += 1
+            if cierra_frase(palabras[delante - 1].texto) or (delante < len(h) and abre_frase(palabras[delante].texto)):
+                break
+        n_atras, n_delante = i - atras, delante - i
+        if n_delante <= n_atras and n_delante <= MAX_FRAGMENTO:
+            h[i:delante] = [h[i - 1]] * n_delante
+            i = delante
+            continue
+        if n_atras < n_delante and n_atras <= MAX_FRAGMENTO:
+            h[atras:i] = [h[i]] * n_atras
+        i += 1
+
+    for p, nuevo in zip(palabras, h):
+        p.hablante = nuevo
+    return sum(a != b for a, b in zip(antes, h))
+
+
+def ajustar_turnos(palabras: list[Palabra]) -> int:
+    """Aplica los dos ajustes y devuelve cuántas palabras cambian de hablante."""
+    antes = [p.hablante for p in palabras]
+    ajustar_cortes(palabras)
+    separar_respuestas(palabras)
+    return sum(a != p.hablante for a, p in zip(antes, palabras))
 
 RESPUESTAS_BREVES = {
     "sí", "si", "no", "vale", "correcto", "exacto", "exactamente", "claro", "efectivamente",

@@ -31,7 +31,7 @@ from pathlib import Path
 
 from . import __version__
 from .audio import extraer
-from .modelo import Transcripcion
+from .modelo import Transcripcion, ajustar_turnos
 from .proceso import carpeta_trabajo, guardar_clave, hay_clave, transcribir_audio
 from .salida import escribir_todo
 
@@ -186,6 +186,8 @@ class Servicio:
                         destino = max(tr.hablantes() or [0]) + 1
                     for p in tr.palabras[desde:hasta + 1]:
                         p.hablante = int(destino)
+                elif op == "ajustar":
+                    ajustar_turnos(tr.palabras)
                 elif op == "nombre":
                     clave, nombre = str(int(orden["hablante"])), str(orden.get("nombre", "")).strip()
                     if nombre:

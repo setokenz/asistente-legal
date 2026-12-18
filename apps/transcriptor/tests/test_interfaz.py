@@ -127,6 +127,10 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertEqual([i["h"] for i in v["intervenciones"]], [1, 3, 1])
         _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "nombre", "hablante": 1, "nombre": "Magistrada"})
         self.assertEqual(v["hablantes"][0]["nombre"], "Magistrada")
+        _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "ajustar"})
+        # «Con la | venia, señoría.» estaba partida en minúscula: el ajuste la une a quien la empezó.
+        self.assertEqual([i["h"] for i in v["intervenciones"]], [1, 1])
+        _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "deshacer"})
         _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "deshacer"})
         self.assertEqual(v["hablantes"][0]["nombre"], "Hablante 1")
         self.assertTrue(v["deshacer"])

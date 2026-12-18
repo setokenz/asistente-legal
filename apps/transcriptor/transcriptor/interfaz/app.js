@@ -327,6 +327,12 @@ $("#hablantes-lista").addEventListener("keydown", (e) => {
 });
 
 $("#deshacer").addEventListener("click", () => editar({ op: "deshacer" }));
+$("#ajustar").addEventListener("click", async () => {
+  const antes = JSON.stringify(estado.vista.intervenciones.map((it) => [it.h, it.palabras.length]));
+  await editar({ op: "ajustar" });
+  const igual = JSON.stringify(estado.vista.intervenciones.map((it) => [it.h, it.palabras.length])) === antes;
+  avisar(igual ? "No había nada que ajustar." : "Ajuste aplicado. Si algo no te convence, pulsa «Deshacer».");
+});
 
 document.addEventListener("click", (e) => {
   const hora = e.target.closest(".hora[data-desde]");

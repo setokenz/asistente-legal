@@ -16,7 +16,7 @@ from docx import Document
 
 from transcriptor import cli
 from transcriptor.audio import ErrorAudio, extraer, ruta_ffmpeg
-from transcriptor.modelo import Palabra, Transcripcion, agrupar, corregir_tramo, reloj, segundos, separar_respuestas
+from transcriptor.modelo import Palabra, Transcripcion, agrupar, corregir_tramo, reloj, segundos, separar_respuestas, ajustar_cortes
 from transcriptor.motores import deepgram, local
 from transcriptor.salida import subtitulos
 
@@ -211,6 +211,30 @@ class Pruebas(unittest.TestCase):
         movidas = [p.texto for p in palabras if p.hablante == 2]
         # «¿Sí?» es una pregunta y «No lo sé.» no es breve: se quedan. «Del pueblo.» tampoco se toca.
         self.assertEqual(movidas, ["Sí.", "No,", "nunca.", "Era"])
+
+    def test_cortes_a_mitad_de_frase(self):
+        def frase(*tramos):
+            palabras = []
+            for hablante, texto in tramos:
+                palabras += [Palabra(t, 0, 0, hablante) for t in texto.split()]
+            return palabras
+
+        # Corte desplazado: la frase sigue en minúscula, el final vuelve a quien hablaba.
+        p = frase((1, "Por favor, hable un poco más alto, porque la"), (2, "acústica es horrorosa. Era un contrato temporal."))
+        self.assertEqual(ajustar_cortes(p), 3)
+        self.assertEqual(" ".join(x.texto for x in p if x.hablante == 1),
+                         "Por favor, hable un poco más alto, porque la acústica es horrorosa.")
+        # Corte desplazado hacia atrás: el principio de la frase pasa a quien la termina.
+        p = frase((1, "¿El fiscal quiere alegar algo? Sí, con la"), (2, "venia, señoría, nos oponemos a la tacha del testigo propuesto por la defensa."))
+        ajustar_cortes(p)
+        self.assertEqual(" ".join(x.texto for x in p if x.hablante == 1), "¿El fiscal quiere alegar algo?")
+        # Interrupción real: la nueva frase empieza en mayúscula y no se toca.
+        p = frase((1, "Estando presente la otra letrada"), (2, "Soy su compañera del despacho."))
+        self.assertEqual(ajustar_cortes(p), 0)
+        # Fragmento ajeno metido en mitad de una frase de la magistrada.
+        p = frase((1, "Señora acusada, usted"), (3, "tiene derecho... ¿Conoce los hechos por los que"), (1, "tiene, está usted aquí?"))
+        ajustar_cortes(p)
+        self.assertEqual({x.hablante for x in p}, {1})
 
     def test_nombres_mal_escritos(self):
         with self.assertRaises(ValueError):
