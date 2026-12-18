@@ -1,0 +1,794 @@
+// Transcriptor: interfaz en el navegador. Habla solo con el programa local.
+"use strict";
+
+const TOKEN = document.querySelector('meta[name="token"]').content;
+const COLORES = ["#1E5A66", "#B4532A", "#5E7A1F", "#8E3B7A", "#2E6DB4", "#A3781B", "#2F8A74", "#B03A48",
+                 "#5856D6", "#6E6E73"];
+const $ = (selector) => document.querySelector(selector);
+
+const estado = {
+  subidas: [],         // subidas en curso: {nombre, porcentaje, error}
+  vista: null,         // transcripción abierta
+  inicios: [],         // inicio (s) de cada palabra, por su índice global
+  iniciosTurno: [],    // inicio (s) de cada intervención
+  palabraActual: null, // <span> de la palabra que suena
+  turnoActual: -1,
+  propuesta: null,     // revisión con IA pendiente
+  filtro: new Set(),   // hablantes que se muestran (vacío = todos)
+  coincidencias: [],   // [primera, última] palabra de cada resultado de la búsqueda
+  coincidencia: -1,
+  sondeo: null,
+};
+let ultimoEstado = { trabajos: [] };
+
+// --- Utilidades ---------------------------------------------------------------------
+
+async function api(ruta, { metodo = "GET", datos } = {}) {
+  const respuesta = await fetch("/api/" + ruta, {
+    method: metodo,
+    headers: { "X-Token": TOKEN, "Content-Type": "application/json" },
+    body: datos === undefined ? undefined : JSON.stringify(datos),
+  });
+  const cuerpo = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) throw new Error(cuerpo.error || `Error ${respuesta.status}`);
+  return cuerpo;
+}
+
+function escapar(texto) {
+  return String(texto).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function reloj(segundos) {
+  const total = Math.max(0, Math.floor(segundos || 0));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+const minutos = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const color = (n) => (n == null ? "#AEAEB2" : COLORES[(n - 1) % COLORES.length]);
+const enEditor = () => !$("#editor").hidden;
+
+let temporizadorMensaje;
+function avisar(texto, esError = false) {
+  const caja = $("#mensaje");
+  caja.textContent = texto;
+  caja.classList.toggle("mensaje--error", esError);
+  caja.hidden = false;
+  clearTimeout(temporizadorMensaje);
+  temporizadorMensaje = setTimeout(() => { caja.hidden = true; }, esError ? 9000 : 3500);
+}
+
+// --- Claves ------------------------------------------------------------------------------
+
+function abrirClaves(mensaje = "") {
+  $("#error-claves").textContent = mensaje;
+  $("#clave-deepgram").value = "";
+  $("#clave-anthropic").value = "";
+  $("#estado-deepgram").textContent = ultimoEstado.clave ? "✓ guardada" : "";
+  $("#estado-anthropic").textContent = ultimoEstado.clave_ia ? "✓ guardada" : "";
+  $("#dialogo-claves").showModal();
+}
+
+$("#boton-claves").addEventListener("click", () => abrirClaves());
+$("#poner-clave").addEventListener("click", () => abrirClaves());
+$("#cancelar-claves").addEventListener("click", () => $("#dialogo-claves").close());
+$("#form-claves").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const claves = [["deepgram", $("#clave-deepgram").value.trim()], ["anthropic", $("#clave-anthropic").value.trim()]];
+  try {
+    for (const [servicio, clave] of claves) {
+      if (clave) await api("clave", { metodo: "POST", datos: { servicio, clave } });
+    }
+    $("#dialogo-claves").close();
+    if (claves.some(([, c]) => c)) avisar("Guardado en este ordenador.");
+    refrescar();
+  } catch (error) {
+    $("#error-claves").textContent = error.message;
+  }
+});
+
+// --- Opciones y subida -------------------------------------------------------------------
+
+function opciones() {
+  const motor = $("#motor").value;
+  return {
+    terminos: $("#terminos").value,
+    motor: motor === "local" ? "local" : "deepgram",
+    servidor: motor === "deepgram-us" ? "us" : "eu",
+    permitir_mejora: !$("#excluir").checked,
+    realzar: $("#realzar").checked,
+    hablantes: $("#hablantes").value,
+  };
+}
+
+$("#motor").addEventListener("change", () => {
+  const local = $("#motor").value === "local";
+  $("#campo-hablantes").hidden = !local;
+  $("#casilla-mejora").hidden = local;
+  refrescar();
+});
+
+const zona = $("#zona");
+["dragenter", "dragover"].forEach((tipo) => zona.addEventListener(tipo, (e) => {
+  e.preventDefault();
+  zona.classList.add("zona--encima");
+}));
+["dragleave", "drop"].forEach((tipo) => zona.addEventListener(tipo, () => zona.classList.remove("zona--encima")));
+zona.addEventListener("drop", (e) => { e.preventDefault(); subirVarios(e.dataTransfer.files); });
+// Soltar fuera de la zona no debe abrir el vídeo en el navegador.
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => e.preventDefault());
+$("#archivos").addEventListener("change", (e) => { subirVarios(e.target.files); e.target.value = ""; });
+zona.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#archivos").click(); }
+});
+
+let colaSubidas = Promise.resolve();
+function subirVarios(archivos) {
+  const elegidas = opciones();
+  for (const archivo of archivos) {
+    const subida = { nombre: archivo.name, porcentaje: 0, error: "" };
+    estado.subidas.push(subida);
+    // De una en una: el ordenador no gana nada subiendo dos a la vez.
+    colaSubidas = colaSubidas.then(() => subir(archivo, subida, elegidas));
+  }
+  pintarLista();
+}
+
+function subir(archivo, subida, elegidas) {
+  return new Promise((resolver) => {
+    const peticion = new XMLHttpRequest();
+    const consulta = new URLSearchParams({ nombre: archivo.name, opciones: JSON.stringify(elegidas) });
+    peticion.open("POST", "/api/subir?" + consulta);
+    peticion.setRequestHeader("X-Token", TOKEN);
+    peticion.upload.onprogress = (e) => {
+      if (e.lengthComputable) { subida.porcentaje = Math.round((e.loaded / e.total) * 100); pintarLista(); }
+    };
+    peticion.onload = () => {
+      if (peticion.status >= 400) {
+        let texto = "No se ha podido subir.";
+        try { texto = JSON.parse(peticion.responseText).error || texto; } catch (_) { /* respuesta no JSON */ }
+        subida.error = texto;
+      } else {
+        estado.subidas = estado.subidas.filter((s) => s !== subida);
+      }
+      refrescar();
+      resolver();
+    };
+    peticion.onerror = () => { subida.error = "Se ha cortado la conexión con el programa."; pintarLista(); resolver(); };
+    peticion.send(archivo);
+  });
+}
+
+// --- Lista de transcripciones ------------------------------------------------------------
+
+async function refrescar() {
+  try {
+    ultimoEstado = await api("estado");
+  } catch (error) {
+    avisar("No hay conexión con el programa. ¿Has cerrado su ventana?", true);
+    return;
+  }
+  $("#aviso-clave").hidden = ultimoEstado.clave || $("#motor").value === "local";
+  $("#carpeta").textContent = "Se guardan en " + ultimoEstado.carpeta;
+  pintarLista();
+  const activos = estado.subidas.length || ultimoEstado.trabajos.some((t) => !["lista", "error"].includes(t.estado));
+  clearTimeout(estado.sondeo);
+  if (activos && !enEditor()) estado.sondeo = setTimeout(refrescar, 1500);
+}
+
+function textoEstado(t) {
+  const tiempo = ` · ${minutos(t.segundos)}`;
+  switch (t.estado) {
+    case "subiendo": return `<span class="girando">Recibiendo el archivo…</span>`;
+    case "en cola": return "En espera";
+    case "extrayendo": return `<span class="girando">Extrayendo el sonido…</span>${tiempo}`;
+    case "transcribiendo": return `<span class="girando">${escapar(t.mensaje || "Transcribiendo…")}</span>${tiempo}`;
+    default: return "";
+  }
+}
+
+function pintarLista() {
+  const filas = [];
+  for (const s of estado.subidas) {
+    filas.push(`<li><span class="lista__nombre">${escapar(s.nombre)}</span>` + (s.error
+      ? `<span class="lista__estado lista__estado--error">${escapar(s.error)}</span>`
+      : `<span class="lista__estado">${s.porcentaje ? `Subiendo ${s.porcentaje} %` : "Esperando para subir"}</span>
+         <span class="progreso"><span style="width:${s.porcentaje}%"></span></span>`) + "</li>");
+  }
+  for (const t of ultimoEstado.trabajos) {
+    let derecha;
+    if (t.estado === "lista") {
+      derecha = `<button type="button" class="boton boton--peque" data-abrir="${escapar(t.id)}">Abrir</button>`;
+    } else if (t.estado === "error") {
+      derecha = `<span class="lista__estado lista__estado--error">${escapar(t.mensaje)}</span>
+                 <button type="button" class="boton-texto" data-reintentar="${escapar(t.id)}">Reintentar</button>`;
+    } else {
+      derecha = `<span class="lista__estado">${textoEstado(t)}</span>`;
+    }
+    filas.push(`<li><span class="lista__nombre">${escapar(t.nombre)}</span>${derecha}</li>`);
+  }
+  $("#lista").innerHTML = filas.join("") ||
+    `<li class="lista__vacia">Aún no hay ninguna. Arrastra un vídeo al recuadro de arriba.</li>`;
+}
+
+$("#lista").addEventListener("click", async (e) => {
+  const abrir = e.target.closest("[data-abrir]");
+  const reintentar = e.target.closest("[data-reintentar]");
+  if (abrir) abrirEditor(abrir.dataset.abrir);
+  if (reintentar) {
+    try { await api("reintentar/" + encodeURIComponent(reintentar.dataset.reintentar), { metodo: "POST" }); }
+    catch (error) { avisar(error.message, true); }
+    refrescar();
+  }
+});
+
+// --- Editor ------------------------------------------------------------------------------
+
+async function abrirEditor(id) {
+  try {
+    estado.vista = await api("transcripcion/" + encodeURIComponent(id));
+  } catch (error) {
+    avisar(error.message, true);
+    return;
+  }
+  estado.filtro = new Set();
+  $("#word").textContent = "Descargar Word";
+  $("#buscar").value = "";
+  $("#solo-coincidencias").checked = false;
+  $("#inicio").hidden = true;
+  $("#cabecera").hidden = true;
+  $("#editor").hidden = false;
+  $("#reproductor").hidden = !estado.vista.audio;
+  document.body.classList.toggle("con-reproductor", Boolean(estado.vista.audio));
+  document.body.style.paddingBottom = estado.vista.audio ? "72px" : "";
+  audio.src = `/api/audio/${encodeURIComponent(id)}?t=${encodeURIComponent(TOKEN)}`;
+  pintarEditor();
+  window.scrollTo(0, 0);
+  cargarPropuesta();
+}
+
+$("#volver").addEventListener("click", () => {
+  audio.pause();
+  cerrarPanel();
+  $("#editor").hidden = true;
+  $("#reproductor").hidden = true;
+  $("#cabecera").hidden = false;
+  $("#inicio").hidden = false;
+  document.body.style.paddingBottom = "";
+  document.body.classList.remove("con-reproductor");
+  estado.vista = null;
+  refrescar();
+});
+
+function opcionesHablante(actual) {
+  const lista = estado.vista.hablantes.map((h) =>
+    `<option value="${h.n}"${h.n === actual ? " selected" : ""}>${escapar(h.nombre)}</option>`);
+  if (actual == null) lista.unshift(`<option value="" selected disabled>Sin identificar</option>`);
+  lista.push(`<option value="nuevo">Otra persona…</option>`);
+  return lista.join("");
+}
+
+function pintarEditor() {
+  pintarHablantes();
+  pintarTexto();
+}
+
+// --- Buscador y filtro por persona ---------------------------------------------------------
+
+const normalizar = (t) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+function pintarChips() {
+  const v = estado.vista;
+  const turnos = {};
+  v.intervenciones.forEach((it) => { turnos[it.h] = (turnos[it.h] || 0) + 1; });
+  for (const n of [...estado.filtro]) if (!v.hablantes.some((h) => h.n === n)) estado.filtro.delete(n);
+  $("#chips").innerHTML = v.hablantes.map((h) => `
+    <button type="button" class="chip" data-filtro="${h.n}" style="--color:${color(h.n)}"
+            aria-pressed="${estado.filtro.has(h.n)}" title="Mostrar solo lo que dice ${escapar(h.nombre)}">
+      <span class="punto"></span>${escapar(h.nombre)} <small>${turnos[h.n] || 0}</small>
+    </button>`).join("");
+}
+
+$("#chips").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-filtro]");
+  if (!chip) return;
+  const n = Number(chip.dataset.filtro);
+  if (estado.filtro.has(n)) estado.filtro.delete(n); else estado.filtro.add(n);
+  chip.setAttribute("aria-pressed", String(estado.filtro.has(n)));
+  aplicarFiltros();
+  $("#word").textContent = estado.filtro.size ? "Descargar Word filtrado" : "Descargar Word";
+});
+
+function aplicarFiltros() {
+  const v = estado.vista;
+  // 1. Buscar (sin distinguir acentos ni mayúsculas; la última palabra vale como inicio de palabra).
+  document.querySelectorAll(".coincide, .coincide-actual").forEach((x) => x.classList.remove("coincide", "coincide-actual"));
+  const terminos = $("#buscar").value.split(/\s+/).map(normalizar).filter(Boolean);
+  const porTurno = new Map();
+  estado.coincidencias = [];
+  if (terminos.length) {
+    v.intervenciones.forEach((it, k) => {
+      if (estado.filtro.size && !estado.filtro.has(it.h)) return;
+      const palabras = it.palabras.map((p) => normalizar(p[0]));
+      for (let j = 0; j + terminos.length <= palabras.length; j++) {
+        const encaja = terminos.every((t, x) =>
+          x === terminos.length - 1 ? palabras[j + x].startsWith(t) : palabras[j + x] === t);
+        if (encaja) {
+          estado.coincidencias.push([it.desde + j, it.desde + j + terminos.length - 1]);
+          porTurno.set(k, true);
+        }
+      }
+    });
+  }
+  // 2. Mostrar u ocultar párrafos.
+  const solo = terminos.length && $("#solo-coincidencias").checked;
+  let visibles = 0;
+  document.querySelectorAll(".turno").forEach((art) => {
+    const k = Number(art.dataset.k);
+    const it = v.intervenciones[k];
+    const ver = (!estado.filtro.size || estado.filtro.has(it.h)) && (!solo || porTurno.has(k));
+    art.hidden = !ver;
+    if (ver) visibles++;
+  });
+  for (const [a, b] of estado.coincidencias) {
+    for (let i = a; i <= b; i++) document.querySelector(`span[data-i="${i}"]`)?.classList.add("coincide");
+  }
+  $("#campo-solo").hidden = !terminos.length;
+  const n = estado.coincidencias.length;
+  $("#contador").textContent = terminos.length ? (n ? `${n} resultado${n === 1 ? "" : "s"}` : "Sin resultados") : "";
+  $("#anterior").disabled = $("#siguiente").disabled = !n;
+  estado.coincidencia = -1;
+  const aviso = $("#sin-resultados");
+  aviso.hidden = visibles > 0;
+  aviso.textContent = "Ningún párrafo cumple el filtro.";
+}
+
+function irACoincidencia(paso) {
+  const n = estado.coincidencias.length;
+  if (!n) return;
+  document.querySelectorAll(".coincide-actual").forEach((x) => x.classList.remove("coincide-actual"));
+  estado.coincidencia = (estado.coincidencia + paso + n) % n;
+  const [a, b] = estado.coincidencias[estado.coincidencia];
+  for (let i = a; i <= b; i++) document.querySelector(`span[data-i="${i}"]`)?.classList.add("coincide-actual");
+  document.querySelector(`span[data-i="${a}"]`)?.scrollIntoView({ block: "center" });
+  $("#contador").textContent = `${estado.coincidencia + 1} de ${n}`;
+}
+
+let esperaBusqueda;
+$("#buscar").addEventListener("input", () => {
+  clearTimeout(esperaBusqueda);
+  esperaBusqueda = setTimeout(aplicarFiltros, 120);
+});
+$("#buscar").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); aplicarFiltros(); irACoincidencia(e.shiftKey ? -1 : 1); }
+  if (e.key === "Escape") { $("#buscar").value = ""; aplicarFiltros(); }
+});
+$("#siguiente").addEventListener("click", () => irACoincidencia(1));
+$("#anterior").addEventListener("click", () => irACoincidencia(-1));
+$("#solo-coincidencias").addEventListener("change", aplicarFiltros);
+
+function pintarHablantes() {
+  const v = estado.vista;
+  const primera = {};
+  v.intervenciones.forEach((it) => { if (!(it.h in primera)) primera[it.h] = it.inicio; });
+  $("#hablantes-lista").innerHTML = v.hablantes.map((h) => `
+    <li style="--color:${color(h.n)}">
+      <span class="punto"></span>
+      <input type="text" value="${h.propio ? escapar(h.nombre) : ""}" placeholder="Hablante ${h.n}"
+             data-nombre="${h.n}" aria-label="Nombre del hablante ${h.n}" maxlength="80">
+      <button type="button" class="hora" data-desde="${primera[h.n] ?? 0}" title="Oír su primera intervención">▶</button>
+      <small>${h.palabras} pal.</small>
+    </li>`).join("");
+}
+
+function pintarTexto() {
+  const v = estado.vista;
+  $("#titulo").textContent = v.origen;
+  $("#ficha").textContent = `${reloj(v.duracion)} · ${v.hablantes.length} hablantes · ${v.modelo}`;
+  $("#deshacer").disabled = !v.deshacer;
+  estado.inicios = [];
+  estado.iniciosTurno = v.intervenciones.map((it) => it.inicio);
+  $("#texto").innerHTML = v.intervenciones.map((it, k) => {
+    const palabras = it.palabras.map(([texto, dudosa, inicio], j) => {
+      estado.inicios[it.desde + j] = inicio;
+      return `<span data-i="${it.desde + j}"${dudosa ? ' class="duda"' : ""}>${escapar(texto)}</span>`;
+    }).join(" ");
+    return `<article class="turno" data-k="${k}" style="--color:${color(it.h)}">
+      <div class="turno__cabecera">
+        <button type="button" class="hora" data-desde="${it.inicio}" title="Escuchar desde aquí">▶ ${reloj(it.inicio)}</button>
+        <span class="punto" aria-hidden="true"></span>
+        <select data-k="${k}" aria-label="Quién habla">${opcionesHablante(it.h)}</select>
+      </div>
+      <p class="turno__texto">${palabras}</p>
+    </article>`;
+  }).join("");
+  estado.palabraActual = null;
+  estado.turnoActual = -1;
+  pintarChips();
+  aplicarFiltros();
+  marcarPropuestas();
+  sincronizar();
+}
+
+async function editar(orden) {
+  const desplazamiento = window.scrollY;
+  try {
+    const antes = estado.vista.hablantes.map((h) => h.n).join();
+    estado.vista = await api("transcripcion/" + encodeURIComponent(estado.vista.id), { metodo: "POST", datos: orden });
+    // Al poner un nombre no se redibujan las casillas, para no quitarte el cursor de la siguiente.
+    const mismos = estado.vista.hablantes.map((h) => h.n).join() === antes;
+    if (orden.op === "nombre" && mismos) pintarTexto(); else pintarEditor();
+    window.scrollTo(0, desplazamiento);
+    return true;
+  } catch (error) {
+    avisar(error.message, true);
+    return false;
+  }
+}
+
+$("#texto").addEventListener("change", (e) => {
+  const selector = e.target.closest("select[data-k]");
+  if (!selector) return;
+  const it = estado.vista.intervenciones[Number(selector.dataset.k)];
+  editar({ op: "asignar", desde: it.desde, hasta: it.desde + it.palabras.length - 1, hablante: selector.value });
+});
+
+$("#hablantes-lista").addEventListener("change", (e) => {
+  const campo = e.target.closest("[data-nombre]");
+  if (campo) editar({ op: "nombre", hablante: Number(campo.dataset.nombre), nombre: campo.value });
+});
+$("#hablantes-lista").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches("[data-nombre]")) e.target.blur();
+});
+
+$("#deshacer").addEventListener("click", () => editar({ op: "deshacer" }));
+$("#ajustar").addEventListener("click", async () => {
+  const firma = () => JSON.stringify(estado.vista.intervenciones.map((it) => [it.h, it.palabras.length]));
+  const antes = firma();
+  if (await editar({ op: "ajustar" })) {
+    avisar(firma() === antes ? "No había nada que ajustar." : "Ajuste aplicado. Si algo no te convence, pulsa «Deshacer».");
+  }
+});
+
+$("#word").addEventListener("click", async () => {
+  const id = estado.vista.id;
+  try {
+    await api("documentos/" + encodeURIComponent(id), { metodo: "POST" });
+    const filtro = [...estado.filtro].sort((a, b) => a - b).join(",");
+    window.location.href = `/api/archivo/${encodeURIComponent(id)}/docx?t=${encodeURIComponent(TOKEN)}` +
+      (filtro ? `&h=${filtro}` : "");
+    avisar(filtro ? "Word con las intervenciones filtradas. También está en la carpeta de la transcripción."
+                  : "Word generado. También está en la carpeta de la transcripción.");
+  } catch (error) {
+    avisar(error.message, true);
+  }
+});
+
+$("#abrir").addEventListener("click", async () => {
+  try { await api("abrir/" + encodeURIComponent(estado.vista.id), { metodo: "POST" }); }
+  catch (error) { avisar(error.message, true); }
+});
+
+// --- Reproductor: la palabra que suena se resalta en el texto -----------------------------
+
+const audio = $("#audio");
+
+function escuchar(segundo) {
+  audio.currentTime = Math.max(0, segundo - 0.3);
+  audio.play().catch(() => avisar("No se puede reproducir el sonido en este navegador.", true));
+}
+
+function buscar(lista, t) {
+  let bajo = 0, alto = lista.length - 1, hallado = -1;
+  while (bajo <= alto) {
+    const medio = (bajo + alto) >> 1;
+    if (lista[medio] <= t) { hallado = medio; bajo = medio + 1; } else { alto = medio - 1; }
+  }
+  return hallado;
+}
+
+function sincronizar() {
+  const v = estado.vista;
+  if (!v) return;
+  const t = audio.currentTime || 0;
+  $("#tiempo").textContent = reloj(t);
+  if (document.activeElement !== $("#barra")) $("#barra").value = t;
+
+  const i = audio.paused && t === 0 ? -1 : buscar(estado.inicios, t + 0.05);
+  const span = i >= 0 ? document.querySelector(`span[data-i="${i}"]`) : null;
+  if (span !== estado.palabraActual) {
+    estado.palabraActual?.classList.remove("actual");
+    span?.classList.add("actual");
+    estado.palabraActual = span;
+    if (span && !audio.paused && $("#seguir").checked) mantenerVisible(span);
+  }
+  const k = audio.paused && t === 0 ? -1 : buscar(estado.iniciosTurno, t);
+  if (k !== estado.turnoActual) {
+    document.querySelector(`.turno[data-k="${estado.turnoActual}"]`)?.classList.remove("turno--sonando");
+    document.querySelector(`.turno[data-k="${k}"]`)?.classList.add("turno--sonando");
+    estado.turnoActual = k;
+  }
+}
+
+function mantenerVisible(elemento) {
+  const caja = elemento.getBoundingClientRect();
+  const arriba = 72, abajo = window.innerHeight - 96;
+  if (caja.top < arriba || caja.bottom > abajo) elemento.scrollIntoView({ block: "center" });
+}
+
+let bucle = null;
+function cadaFotograma() {
+  sincronizar();
+  bucle = audio.paused ? null : requestAnimationFrame(cadaFotograma);
+}
+audio.addEventListener("play", () => {
+  $("#play").textContent = "❚❚";
+  $("#play").setAttribute("aria-label", "Pausar");
+  if (!bucle) bucle = requestAnimationFrame(cadaFotograma);
+});
+audio.addEventListener("pause", () => {
+  $("#play").textContent = "▶";
+  $("#play").setAttribute("aria-label", "Reproducir");
+  sincronizar();
+});
+audio.addEventListener("seeked", sincronizar);
+audio.addEventListener("loadedmetadata", () => {
+  $("#barra").max = audio.duration || 1;
+  $("#duracion").textContent = reloj(audio.duration);
+});
+
+const alternar = () => (audio.paused ? audio.play().catch(() => {}) : audio.pause());
+const saltar = (s) => { audio.currentTime = Math.min(Math.max(0, audio.currentTime + s), audio.duration || 0); };
+$("#play").addEventListener("click", alternar);
+$("#atras").addEventListener("click", () => saltar(-5));
+$("#adelante").addEventListener("click", () => saltar(5));
+$("#barra").addEventListener("input", (e) => { audio.currentTime = Number(e.target.value); });
+$("#velocidades").addEventListener("click", (e) => {
+  const boton = e.target.closest("[data-v]");
+  if (!boton) return;
+  audio.playbackRate = Number(boton.dataset.v);
+  document.querySelectorAll("#velocidades button").forEach((b) => b.setAttribute("aria-pressed", String(b === boton)));
+});
+
+document.addEventListener("click", (e) => {
+  const hora = e.target.closest(".hora[data-desde]");
+  if (hora) escuchar(Number(hora.dataset.desde));
+});
+
+// Atajos: espacio reproduce o pausa; las flechas saltan 5 segundos.
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { menu.hidden = true; return; }
+  if (!enEditor() || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+  if (e.target.closest("input:not([type=range]):not([type=checkbox]), textarea, select, [contenteditable], .menu, .panel")) return;
+  // También con un botón enfocado (por ejemplo, tras pulsar ▶ en una intervención).
+  if (e.key === " ") { e.preventDefault(); alternar(); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); saltar(-5); }
+  if (e.key === "ArrowRight") { e.preventDefault(); saltar(5); }
+});
+
+// --- Menú de una palabra: de quién es esta frase, o desde / hasta esta palabra -----------
+
+const menu = $("#menu");
+const cierraFrase = (t) => /[.?!…]["'»)]*$/.test(t);
+const abreFrase = (t) => /^[¿¡]/.test(t);
+let alcance = "frase";
+
+function tramoDe(it, i, tipo) {
+  const primero = it.desde, ultimo = it.desde + it.palabras.length - 1;
+  const texto = (n) => it.palabras[n - it.desde][0];
+  if (tipo === "desde") return [i, ultimo];
+  if (tipo === "hasta") return [primero, i];
+  let a = i, b = i;
+  while (a > primero && !cierraFrase(texto(a - 1)) && !abreFrase(texto(a))) a--;
+  while (b < ultimo && !cierraFrase(texto(b)) && !abreFrase(texto(b + 1))) b++;
+  return [a, b];
+}
+
+function pintarMenu() {
+  const it = estado.vista.intervenciones[Number(menu.dataset.k)];
+  const i = Number(menu.dataset.i);
+  const [a, b] = tramoDe(it, i, alcance);
+  menu.dataset.desde = a;
+  menu.dataset.hasta = b;
+  const fragmento = it.palabras.slice(a - it.desde, b - it.desde + 1).map((p) => p[0]).join(" ");
+  const corto = fragmento.length > 90 ? fragmento.slice(0, 40) + " … " + fragmento.slice(-40) : fragmento;
+  const palabra = it.palabras[i - it.desde][0];
+  const otros = estado.vista.hablantes.filter((h) => h.n !== it.h);
+  const opcion = (valor, texto) =>
+    `<button type="button" data-alcance="${valor}" aria-pressed="${alcance === valor}">${texto}</button>`;
+  menu.innerHTML = `
+    <button type="button" data-oir="${it.palabras[i - it.desde][2]}">▶  Escuchar desde «${escapar(palabra)}»</button>
+    <hr>
+    <div class="segmentado" role="group" aria-label="Qué cambiar">
+      ${opcion("frase", "Esta frase")}${opcion("desde", "Desde aquí")}${opcion("hasta", "Hasta aquí")}
+    </div>
+    <p class="fragmento">«${escapar(corto)}»</p>
+    <p>lo dice:</p>
+    ${otros.map((h) => `<button type="button" data-asignar="${h.n}">
+        <span class="punto" style="--color:${color(h.n)}"></span>${escapar(h.nombre)}</button>`).join("")}
+    <button type="button" data-asignar="nuevo"><span class="punto" style="--color:#AEAEB2"></span>Otra persona</button>`;
+}
+
+$("#texto").addEventListener("click", (e) => {
+  const palabra = e.target.closest("span[data-i]");
+  if (!palabra) return;
+  menu.dataset.i = palabra.dataset.i;
+  menu.dataset.k = palabra.closest(".turno").dataset.k;
+  pintarMenu();
+  const caja = palabra.getBoundingClientRect();
+  menu.hidden = false;
+  const ancho = menu.offsetWidth;
+  menu.style.left = Math.min(window.scrollX + caja.left, window.scrollX + document.documentElement.clientWidth - ancho - 8) + "px";
+  const cabeAbajo = caja.bottom + 4 + menu.offsetHeight <= window.innerHeight - 80;
+  const arriba = caja.top - 4 - menu.offsetHeight;
+  menu.style.top = window.scrollY + (cabeAbajo || arriba < 0 ? caja.bottom + 4 : arriba) + "px";
+  menu.querySelector("[data-alcance][aria-pressed=true]").focus();
+  e.stopPropagation();
+});
+
+menu.addEventListener("click", (e) => {
+  const cambio = e.target.closest("[data-alcance]");
+  if (cambio) {
+    alcance = cambio.dataset.alcance;
+    pintarMenu();
+    menu.querySelector("[data-alcance][aria-pressed=true]").focus();
+    e.stopPropagation();
+    return;
+  }
+  const oir = e.target.closest("[data-oir]");
+  const asignar = e.target.closest("[data-asignar]");
+  if (oir) escuchar(Number(oir.dataset.oir));
+  if (asignar) {
+    const valor = asignar.dataset.asignar;
+    editar({ op: "asignar", desde: Number(menu.dataset.desde), hasta: Number(menu.dataset.hasta),
+             hablante: valor === "nuevo" ? "nuevo" : Number(valor) });
+  }
+  menu.hidden = true;
+  e.stopPropagation();
+});
+document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
+
+// --- Revisión con IA -------------------------------------------------------------------------
+
+const panel = $("#panel");
+
+async function cargarPropuesta() {
+  try {
+    const p = await api("revision/" + encodeURIComponent(estado.vista.id));
+    estado.propuesta = p.cambios.length || p.nombres.some((n) => n.estado === "conflicto") ? p : null;
+  } catch (_) {
+    estado.propuesta = null;
+  }
+  $("#revisar").classList.toggle("pendiente", Boolean(estado.propuesta));
+  $("#revisar").title = estado.propuesta ? "Hay propuestas de la IA sin revisar" : "";
+}
+
+$("#revisar").addEventListener("click", () => {
+  if (estado.propuesta) { pintarPanel(); return; }
+  if (!ultimoEstado.clave_ia) {
+    abrirClaves("Para la revisión con IA hace falta la clave de Anthropic.");
+    return;
+  }
+  $("#dialogo-envio").showModal();
+});
+$("#cancelar-envio").addEventListener("click", () => $("#dialogo-envio").close());
+$("#dialogo-envio").addEventListener("close", () => {
+  if ($("#dialogo-envio").returnValue === "si") pedirRevision();
+  $("#dialogo-envio").returnValue = "";
+});
+
+async function pedirRevision() {
+  panel.hidden = false;
+  $("#panel-pie").hidden = true;
+  $("#panel-cuerpo").innerHTML = `<div class="cargando"><span class="girando"></span>
+    <p>Claude está leyendo la transcripción.<br>Puede tardar uno o dos minutos.</p></div>`;
+  try {
+    estado.propuesta = await api("revision/" + encodeURIComponent(estado.vista.id), { metodo: "POST" });
+    estado.vista = await api("transcripcion/" + encodeURIComponent(estado.vista.id));
+    pintarEditor();
+  } catch (error) {
+    $("#panel-cuerpo").innerHTML = `<p class="vacio">${escapar(error.message)}</p>`;
+    return;
+  }
+  $("#revisar").classList.toggle("pendiente", Boolean(estado.propuesta.cambios.length));
+  pintarPanel();
+}
+
+function nombreDe(n) {
+  const h = estado.vista.hablantes.find((x) => x.n === n);
+  const propuesto = estado.propuesta?.nombres.find((x) => x.hablante === n);
+  return propuesto?.nombre || h?.nombre || `Hablante ${n}`;
+}
+
+function pintarPanel() {
+  const p = estado.propuesta;
+  panel.hidden = false;
+  if (!p || (!p.cambios.length && !p.nombres.some((n) => n.estado === "conflicto"))) {
+    const puestos = p ? p.nombres.filter((n) => n.estado === "aplicado").length : 0;
+    $("#panel-cuerpo").innerHTML = `<p class="vacio">${puestos ? `He puesto el nombre de ${puestos} voces. ` : ""}Claude no propone ningún otro cambio.</p>`;
+    $("#panel-pie").hidden = true;
+    return;
+  }
+  const nombres = p.nombres.map((n) => {
+    const actual = estado.vista.hablantes.find((h) => h.n === n.hablante)?.nombre || `Hablante ${n.hablante}`;
+    if (n.estado === "conflicto") {
+      return `<label class="propuesta-fila">
+        <input type="checkbox" data-nombre-ia="${n.hablante}">
+        <span class="cambio-hablante" style="--color:${color(n.hablante)}">Cambiar «${escapar(actual)}» por <span>«${escapar(n.nombre)}»</span></span>
+        <span class="propuesta-fila__meta">${escapar(n.motivo)} Lo habías nombrado tú: se mantiene salvo que lo marques.</span>
+      </label>`;
+    }
+    const nota = n.estado === "nuevo" ? "Persona que el sistema no había separado: aparecerá al aceptar sus frases." : "Puesto.";
+    return `<div class="propuesta-fila">
+      <span class="marca-ok" aria-hidden="true">${n.estado === "nuevo" ? "＋" : "✓"}</span>
+      <span class="cambio-hablante" style="--color:${color(n.hablante)}">${n.estado === "nuevo" ? `Hablante ${n.hablante}` : ""} <span>${escapar(n.nombre)}</span></span>
+      <span class="propuesta-fila__meta">${escapar(n.motivo)} ${nota}</span>
+    </div>`;
+  }).join("");
+  const cambios = p.cambios.map((c) => `
+    <div class="propuesta-fila" data-ir="${c.desde}">
+      <input type="checkbox" data-cambio="${c.id}" checked aria-label="Aplicar este cambio">
+      <span class="propuesta-fila__texto">«${escapar(c.texto.length > 140 ? c.texto.slice(0, 137) + "…" : c.texto)}»</span>
+      <span class="propuesta-fila__meta">
+        <button type="button" class="hora" data-desde="${c.inicio}">▶ ${reloj(c.inicio)}</button>
+        <span class="cambio-hablante"><span style="--color:${color(c.de)}">${escapar(nombreDe(c.de))}</span> →
+          <span style="--color:${color(c.a)}">${escapar(nombreDe(c.a))}</span></span>
+        <span>${escapar(c.motivo)}</span>
+      </span>
+    </div>`).join("");
+  $("#panel-cuerpo").innerHTML = `
+    <p class="secundario">Propuestas de ${escapar(p.modelo)}. Revisa cada una con ▶ y desmarca las que no compartas. Pulsa una frase para verla en el texto.</p>
+    ${nombres ? `<h3>Quién es quién</h3><div class="grupo">${nombres}</div>` : ""}
+    ${cambios ? `<h3>Frases de otra persona (${p.cambios.length})</h3><div class="grupo">${cambios}</div>` : ""}`;
+  $("#panel-pie").hidden = false;
+  contarMarcadas();
+  marcarPropuestas();
+}
+
+function contarMarcadas() {
+  const n = panel.querySelectorAll("input[type=checkbox]:checked").length;
+  $("#panel-aplicar").textContent = `Aplicar ${n}`;
+  $("#panel-aplicar").disabled = n === 0;
+}
+
+function marcarPropuestas() {
+  document.querySelectorAll(".turno__texto .propuesta").forEach((s) => s.classList.remove("propuesta"));
+  if (!estado.propuesta || panel.hidden) return;
+  for (const c of estado.propuesta.cambios) {
+    for (let i = c.desde; i <= c.hasta; i++) document.querySelector(`span[data-i="${i}"]`)?.classList.add("propuesta");
+  }
+}
+
+function cerrarPanel() {
+  panel.hidden = true;
+  marcarPropuestas();
+}
+
+panel.addEventListener("change", contarMarcadas);
+panel.addEventListener("click", (e) => {
+  const fila = e.target.closest("[data-ir]");
+  if (!fila || e.target.closest("input, button")) return;
+  const span = document.querySelector(`span[data-i="${fila.dataset.ir}"]`);
+  span?.scrollIntoView({ block: "center" });
+});
+$("#panel-cerrar").addEventListener("click", cerrarPanel);
+$("#panel-todas").addEventListener("click", () => {
+  const casillas = [...panel.querySelectorAll("input[type=checkbox]")];
+  const marcar = casillas.some((c) => !c.checked);
+  casillas.forEach((c) => { c.checked = marcar; });
+  $("#panel-todas").textContent = marcar ? "Desmarcar todas" : "Marcar todas";
+  contarMarcadas();
+});
+$("#panel-aplicar").addEventListener("click", async () => {
+  const cambios = [...panel.querySelectorAll("[data-cambio]:checked")].map((c) => Number(c.dataset.cambio));
+  const nombres = [...panel.querySelectorAll("[data-nombre-ia]:checked")].map((c) => Number(c.dataset.nombreIa));
+  estado.propuesta = null;
+  if (await editar({ op: "revision", cambios, nombres })) {
+    cerrarPanel();
+    $("#revisar").classList.remove("pendiente");
+    avisar(`Aplicadas ${cambios.length + nombres.length} propuestas. Puedes deshacerlo.`);
+  }
+});
+
+refrescar();

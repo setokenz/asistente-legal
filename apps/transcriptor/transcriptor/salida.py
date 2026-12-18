@@ -1,0 +1,116 @@
+"""Escribe la transcripción en Word, texto plano y subtítulos."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+from .modelo import Transcripcion, reloj
+
+FUENTE = "Avenir Next LT Pro Light"
+AVISO = (
+    "Transcripción automática sin revisar. Puede contener palabras mal oídas aunque no "
+    "estén resaltadas: el sistema suele equivocarse con seguridad (por ejemplo, «aprobado» "
+    "por «probado»). Las resaltadas en amarillo son aquellas en las que además tiene dudas. "
+    "Antes de citar un pasaje, cotéjalo con la grabación en el minuto indicado. La "
+    "atribución a cada hablante también es automática y falla sobre todo en los cambios "
+    "de turno."
+)
+
+
+def escribir_todo(t: Transcripcion, carpeta: Path, base: str) -> list[Path]:
+    carpeta.mkdir(parents=True, exist_ok=True)
+    rutas = [carpeta / f"{base}.{ext}" for ext in ("docx", "txt", "srt", "json")]
+    escribir_docx(t, rutas[0])
+    rutas[1].write_text(texto_plano(t), encoding="utf-8")
+    rutas[2].write_text(subtitulos(t), encoding="utf-8")
+    t.guardar(rutas[3])
+    return rutas
+
+
+def texto_plano(t: Transcripcion) -> str:
+    lineas = [f"Transcripción de {t.origen}", f"Duración: {reloj(t.duracion)}", "", AVISO, ""]
+    for i in t.intervenciones():
+        lineas += [f"[{reloj(i.inicio)}] {t.nombre(i.hablante)}:", i.texto, ""]
+    return "\n".join(lineas)
+
+
+def subtitulos(t: Transcripcion, maximo_palabras: int = 12, maximo_segundos: float = 6.0) -> str:
+    def marca(segundos: float) -> str:
+        milesimas = int(round(segundos * 1000))
+        return f"{reloj(milesimas // 1000)},{milesimas % 1000:03d}"
+
+    bloques: list[str] = []
+    for i in t.intervenciones():
+        tramo: list = []
+        for palabra in i.palabras:
+            tramo.append(palabra)
+            lleno = len(tramo) >= maximo_palabras or tramo[-1].fin - tramo[0].inicio >= maximo_segundos
+            if lleno or palabra is i.palabras[-1]:
+                texto = " ".join(p.texto for p in tramo)
+                bloques.append(
+                    f"{len(bloques) + 1}\n{marca(tramo[0].inicio)} --> {marca(tramo[-1].fin)}\n"
+                    f"{t.nombre(i.hablante)}: {texto}\n"
+                )
+                tramo = []
+    return "\n".join(bloques)
+
+
+def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None) -> None:
+    """Escribe el Word. Con `solo`, únicamente las intervenciones de esos hablantes."""
+    from docx import Document
+    from docx.enum.text import WD_COLOR_INDEX
+    from docx.oxml.ns import qn
+    from docx.shared import Pt, RGBColor
+
+    doc = Document()
+    for nombre in ("Normal", "Title", "Heading 1"):
+        estilo = doc.styles[nombre]
+        estilo.font.name = FUENTE
+        fuentes = estilo.element.get_or_add_rPr().get_or_add_rFonts()
+        for atributo in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+            fuentes.set(qn(atributo), FUENTE)
+        for tema in ("w:asciiTheme", "w:hAnsiTheme", "w:cstheme", "w:eastAsiaTheme"):
+            fuentes.attrib.pop(qn(tema), None)
+        estilo.font.color.rgb = RGBColor(0, 0, 0)
+    doc.styles["Normal"].font.size = Pt(11)
+
+    doc.add_heading("Transcripción" if not solo else "Intervenciones de " + ", ".join(t.nombre(h) for h in sorted(solo)), level=0)
+    ficha = doc.add_paragraph()
+    for etiqueta, valor in (
+        ("Grabación", t.origen),
+        ("Duración", reloj(t.duracion)),
+        ("Hablantes detectados", str(len(t.hablantes()))),
+        *([("Contenido", "solo las intervenciones de " + ", ".join(t.nombre(h) for h in sorted(solo)))] if solo else []),
+        ("Sistema", f"{t.motor} ({t.modelo})"),
+        ("Fecha de la transcripción", date.today().strftime("%d/%m/%Y")),
+    ):
+        ficha.add_run(f"{etiqueta}: ").bold = True
+        ficha.add_run(f"{valor}\n")
+    doc.add_paragraph().add_run(AVISO).italic = True
+
+    for i in t.intervenciones():
+        if solo and i.hablante not in solo:
+            continue
+        cabecera = doc.add_paragraph()
+        cabecera.paragraph_format.space_before = Pt(10)
+        cabecera.paragraph_format.space_after = Pt(0)
+        cabecera.paragraph_format.keep_with_next = True
+        cabecera.add_run(f"[{reloj(i.inicio)}] {t.nombre(i.hablante)}:").bold = True
+
+        parrafo = doc.add_paragraph()
+        # Se juntan las palabras seguidas con la misma marca para no crear un tramo por palabra.
+        tramo: list[str] = []
+        dudoso = False
+        for palabra in [*i.palabras, None]:
+            if palabra is None or (palabra.dudosa != dudoso and tramo):
+                run = parrafo.add_run(" ".join(tramo))
+                if dudoso:
+                    run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+                if palabra is not None:
+                    parrafo.add_run(" ")
+                tramo = []
+            if palabra is not None:
+                dudoso = palabra.dudosa
+                tramo.append(palabra.texto)
+    doc.save(str(ruta))
