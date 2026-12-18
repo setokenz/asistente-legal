@@ -7,8 +7,8 @@ Uso, cada año, cuando el boletín publica la resolución:
         "DOGV n.º 10508, de 04/12/2026 (Resolución de 25/11/2026)" \
         https://dogv.gva.es/datos/2026/12/04/pdf/2026_38161_es.pdf >> src/plazos/datos/fiestas_locales.csv
 
-Formatos: dogv (Comunitat Valenciana), bocm (Madrid) y bon (Navarra; admite la página HTML del
-anuncio). Escribe las filas por la salida estándar y, por la de errores, las entradas que no ha
+Formatos: dogv (Comunitat Valenciana), bocm (Madrid), bon (Navarra; admite la página HTML del
+anuncio) y dogc (Cataluña). Escribe las filas por la salida estándar y, por la de errores, las entradas que no ha
 sabido leer con seguridad (se dejan fuera: mejor un hueco avisado que una fecha dudosa).
 """
 
@@ -75,7 +75,36 @@ def entradas_bon(lineas):
             yield ["31", nombre, fecha]
 
 
-FORMATOS = {"dogv": (entradas_dogv, 2, ()), "bocm": (entradas_bocm, 2, ()),
+# Provincias en las que tiene municipios cada comarca catalana (algunas se reparten entre dos).
+COMARCAS = {
+    "08": "ALT PENEDÈS, ANOIA, BAGES, BAIX LLOBREGAT, BARCELONÈS, BERGUEDÀ, GARRAF, LLUÇANÈS, MARESME, MOIANÈS, "
+          "OSONA, SELVA, VALLÈS OCCIDENTAL, VALLÈS ORIENTAL",
+    "17": "ALT EMPORDÀ, BAIX EMPORDÀ, CERDANYA, GARROTXA, GIRONÈS, OSONA, PLA DE L'ESTANY, RIPOLLÈS, SELVA",
+    "25": "ALT URGELL, ALTA RIBAGORÇA, ARÁN, BERGUEDÀ, CERDANYA, GARRIGUES, NOGUERA, PALLARS JUSSÀ, "
+          "PALLARS SOBIRÀ, PLA D'URGELL, SEGARRA, SEGRIÀ, SOLSONÈS, URGELL",
+    "43": "ALT CAMP, BAIX CAMP, BAIX EBRE, BAIX PENEDÈS, CONCA DE BARBERÀ, MONTSIÀ, PRIORAT, RIBERA D'EBRE, "
+          "TARRAGONÈS, TERRA ALTA",
+}
+PROVINCIAS_DE_COMARCA = {}
+for _provincia, _comarcas in COMARCAS.items():
+    for _c in _comarcas.split(", "):
+        PROVINCIAS_DE_COMARCA.setdefault(_c, []).append(_provincia)
+
+
+def entradas_dogc(lineas):
+    """Cataluña: comarca en mayúsculas y, debajo, «Municipio, 17 de mayo y 24 de septiembre.»."""
+    provincias = None
+    for linea in lineas:
+        s = linea.strip().replace("’", "'")
+        if s in PROVINCIAS_DE_COMARCA:
+            provincias = tuple(PROVINCIAS_DE_COMARCA[s])
+        elif provincias:
+            m = re.match(r"^(.+?),\s+(\d{1,2}\s.*|no .*)$", s)
+            if m:
+                yield [provincias, m[1], m[2]]
+
+
+FORMATOS = {"dogv": (entradas_dogv, 2, ()), "bocm": (entradas_bocm, 2, ()), "dogc": (entradas_dogc, 2, ()),
             # En Navarra la segunda fiesta local es común: 3 de diciembre, Día de Navarra.
             "bon": (entradas_bon, 1, ((12, 3, "San Francisco Javier, Día de Navarra"),))}
 
@@ -94,12 +123,13 @@ def ine_de(provincia, nombre, indice):
     claves = set()
     for parte in re.sub(r"\(.*?\)", "", nombre).split("/"):
         parte = parte.strip()
-        m = re.match(r"^(.*),\s*(EL|LA|LOS|LAS|ELS|LES|L'?|L’)$", parte)
+        m = re.match(r"^(.*),\s*(EL|LA|LOS|LAS|ELS|LES|ES|SA|SES|L'?|L’)$", parte, re.I)
         if m:
             parte = m[2].rstrip("'’") + " " + m[1]
         claves |= lugares._claves(parte)
-    candidatos = {i for k in claves for i in indice.get((provincia, k), [])}
-    candidatos |= {ALIAS[(provincia, k)] for k in claves if (provincia, k) in ALIAS}
+    provincias = (provincia,) if isinstance(provincia, str) else provincia
+    candidatos = {i for p in provincias for k in claves for i in indice.get((p, k), [])}
+    candidatos |= {ALIAS[(p, k)] for p in provincias for k in claves if (p, k) in ALIAS}
     return candidatos.pop() if len(candidatos) == 1 else None
 
 
@@ -114,24 +144,33 @@ def main():
     for m in por_ine.values():
         for k in lugares._claves(m.nombre):
             indice.setdefault((m.ine[:2], k), []).append(m.ine)
-    salida, vistos, dudosas, sin_comunicar = csv.writer(sys.stdout, lineterminator="\n"), set(), 0, []
+    filas, repetidos, dudosas, sin_comunicar = {}, set(), 0, []
     todas = list(extraer(texto.split("\n")))
     for provincia, nombre, detalle in todas:
-        if "no comunicad" in detalle.lower():
+        if re.match(r"(propuesta )?no ", detalle.lower()):
             sin_comunicar.append(nombre)
             continue
         ine = ine_de(provincia, nombre, indice)
         f = fechas(_ENTIDAD_MENOR.sub(".", detalle), anio)
-        if ine is None or len(f) != n_fechas or ine in vistos:
+        if ine is None or len(f) != n_fechas:
             dudosas += 1
-            if formato != "bon":  # en Navarra la lista incluye cientos de concejos que no son municipios
+            if formato in ("dogv", "bocm"):  # en los demás la lista incluye cientos de núcleos que no son municipios
                 print(f"SIN CARGAR: {nombre} ({provincia}): {detalle[:120]}", file=sys.stderr)
             continue
-        vistos.add(ine)
+        if ine in filas or ine in repetidos:
+            # Dos entradas para el mismo municipio (un núcleo con su mismo nombre): no se carga ninguna.
+            repetidos.add(ine)
+            filas.pop(ine, None)
+            print(f"REPETIDO, SIN CARGAR: {nombre} ({ine})", file=sys.stderr)
+            continue
         for mes, dia, descripcion in comunes:
             f.setdefault(date(anio, mes, dia), descripcion)
+        filas[ine] = f
+    salida = csv.writer(sys.stdout, lineterminator="\n")
+    for ine, f in filas.items():
         for d, descripcion in sorted(f.items()):
             salida.writerow((ine, d.isoformat(), descripcion or "Fiesta local", referencia, url))
+    vistos = filas
     print(f"{len(todas)} entradas, {len(vistos)} municipios cargados, {dudosas} sin cargar, "
           f"{len(sin_comunicar)} sin comunicar por su ayuntamiento: {', '.join(sin_comunicar)}", file=sys.stderr)
 

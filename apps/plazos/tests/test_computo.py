@@ -188,3 +188,13 @@ def test_fiestas_locales_de_madrid_y_navarra_2027():
     # En Navarra una fiesta es propia del municipio y la otra, el 3 de diciembre, común a todos.
     assert {f.fecha for f in fiestas_locales_propias("31201", 2027)} == {date(2027, 11, 29), date(2027, 12, 3)}
     assert fiestas_locales_propias("28151", 2027) == []  # Torrelaguna no comunicó sus fiestas
+
+
+def test_fiestas_locales_de_cataluna_2027():
+    assert {f.fecha for f in fiestas_locales_propias("08019", 2027)} == {date(2027, 5, 17), date(2027, 9, 24)}
+    assert fiestas_locales_propias("08298", 2027) == []  # Vic no formuló propuesta
+
+
+def test_ningun_municipio_tiene_mas_de_dos_fiestas_propias():
+    from plazos.calendario import _propias
+    assert all(len(v) == 2 for v in _propias().values())
