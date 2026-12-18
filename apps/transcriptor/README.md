@@ -26,10 +26,12 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 > [!IMPORTANT]
 > With the `deepgram` engine the recording is sent to a third party, a US company even when processing happens in the EU. A hearing contains personal data of the parties and witnesses: decide whether you may do that, and under what safeguards, before you do. The `local` engine avoids the issue.
 
+<a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.1.0/Transcriptor.zip"><strong>Download Transcriptor 0.1.0</strong></a> (only this app, about 50 KB)
+
 ### Use on Windows
 
 1. Install [Python](https://www.python.org/downloads/), ticking «Add python.exe to PATH».
-2. Double-click **Abrir Transcriptor.cmd**. The first time it installs what it needs. The app opens in your browser; keep the black window open while you use it.
+2. Unzip the download and double-click **Abrir Transcriptor.cmd**. The first time it installs what it needs. The app opens in your browser; keep the black window open while you use it.
 3. Click «Clave de Deepgram» and paste your key. It is stored only on your computer.
 4. Optionally, type the names of the parties, witnesses and companies of the case.
 5. Drag the videos onto the dotted box. You can drop several at once (for example, the parts of one hearing).
