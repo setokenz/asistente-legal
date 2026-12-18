@@ -8,6 +8,7 @@ un año, se dice: nunca se calcula un plazo sin calendario.
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import time
@@ -15,6 +16,8 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
+from importlib import resources
 from pathlib import Path
 from typing import Protocol
 
@@ -57,7 +60,27 @@ class Fuente(Protocol):
 _NIVELES = {"national": "nacional", "regional": "autonómico", "local": "local"}
 
 
-def interpretar(datos: dict, ine: str, anio: int) -> CalendarioAnual:
+@lru_cache(maxsize=1)
+def _propias() -> dict[tuple[str, int], list[Festivo]]:
+    """Fiestas locales cargadas por nosotros desde el boletín oficial (datos/fiestas_locales.csv)."""
+    out: dict[tuple[str, int], list[Festivo]] = {}
+    with resources.files("plazos").joinpath("datos/fiestas_locales.csv").open(encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            d = date.fromisoformat(r["fecha"])
+            out.setdefault((r["ine"], d.year), []).append(Festivo(d, r["nombre"], "local", r["referencia"], r["url"]))
+    return out
+
+
+def fiestas_locales_propias(ine: str, anio: int) -> list[Festivo]:
+    return _propias().get((ine, anio), [])
+
+
+def interpretar(datos: dict, ine: str, anio: int, propias: list[Festivo] | None = None) -> CalendarioAnual:
+    """Convierte la respuesta de festivos.io en un calendario.
+
+    Si hay fiestas locales propias de ese municipio y año, sustituyen a las de festivos.io:
+    las hemos leído nosotros del boletín oficial.
+    """
     festivos: dict[date, Festivo] = {}
     for h in datos.get("holidays", []):
         d = date.fromisoformat(h["date"])
@@ -68,9 +91,21 @@ def interpretar(datos: dict, ine: str, anio: int) -> CalendarioAnual:
         # Si un día consta dos veces, manda el nivel más alto (nacional sobre local).
         if d not in festivos or nivel == "nacional":
             festivos[d] = Festivo(d, nombre, nivel, fuente.get("ref", ""), fuente.get("url", ""))
-    cal = CalendarioAnual(ine, anio, festivos, datos.get("local_status") == "pending",
-                          datos.get("last_updated", ""))
-    n_locales = len(cal.locales)
+    pendiente = datos.get("local_status") == "pending"
+    discrepancia = None
+    if propias:
+        ajenas = {d for d, f in festivos.items() if f.nivel == "local"}
+        if ajenas and ajenas != {f.fecha for f in propias}:
+            discrepancia = ("Las fiestas locales de festivos.io no coinciden con las del boletín oficial que "
+                            f"tengo cargado ({propias[0].referencia}); uso las del boletín.")
+        festivos = {d: f for d, f in festivos.items() if f.nivel != "local"}
+        for f in propias:
+            festivos.setdefault(f.fecha, f)
+        pendiente = False
+    cal = CalendarioAnual(ine, anio, festivos, pendiente, datos.get("last_updated", ""))
+    if discrepancia:
+        cal.avisos.append(discrepancia)
+    n_locales = len(propias) if propias else len(cal.locales)
     if cal.local_pendiente or n_locales == 0:
         cal.avisos.append(f"Faltan las fiestas locales de {anio} de este municipio (aún no publicadas o no "
                           "incorporadas): el resultado puede variar. Compruébalas en el boletín oficial.")
@@ -122,7 +157,7 @@ class FestivosIO:
             raise DatosNoDisponibles(
                 f"No tengo los festivos de {anio} del municipio {ine} y no he podido descargarlos. "
                 "No calculo plazos sin calendario.")
-        cal = interpretar(copia, ine, anio)
+        cal = interpretar(copia, ine, anio, fiestas_locales_propias(ine, anio))
         if aviso:
             cal.avisos.append(aviso)
         self._memoria[clave] = cal

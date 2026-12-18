@@ -5,7 +5,8 @@ from datetime import date
 import pytest
 
 from plazos import computo, lugares
-from plazos.calendario import CalendarioAnual, DatosNoDisponibles, Festivo, interpretar
+from plazos.calendario import (CalendarioAnual, DatosNoDisponibles, Festivo, fiestas_locales_propias,
+                               interpretar)
 
 VALENCIA, GUIA, LLIRIA = "46250", "35023", "46147"
 
@@ -158,3 +159,25 @@ def test_interpretar_formato_de_festivos_io():
 def test_sumar_meses():
     assert computo.sumar_meses(date(2027, 1, 31), 1) == date(2027, 2, 28)
     assert computo.sumar_meses(date(2027, 11, 30), 3) == date(2028, 2, 29)
+
+
+def test_fiestas_locales_propias_cubren_el_hueco_de_festivos_io():
+    propias = fiestas_locales_propias(VALENCIA, 2027)
+    assert {f.fecha for f in propias} == {date(2027, 1, 22), date(2027, 4, 5)}
+    assert "DOGV" in propias[0].referencia
+    cal = interpretar({"local_status": "pending", "holidays": []}, VALENCIA, 2027, propias)
+    assert not cal.local_pendiente and not cal.avisos
+    assert cal.festivos[date(2027, 1, 22)].nivel == "local"
+
+
+def test_si_festivos_io_discrepa_manda_el_boletin():
+    datos = {"holidays": [{"date": "2027-03-18", "name": {"es": "Otra"}, "level": "local", "source": {}}]}
+    cal = interpretar(datos, VALENCIA, 2027, fiestas_locales_propias(VALENCIA, 2027))
+    assert date(2027, 3, 18) not in cal.festivos
+    assert any("no coinciden" in a for a in cal.avisos)
+
+
+def test_todas_las_sedes_valencianas_tienen_fiestas_locales_de_2027():
+    sedes = {m.ine_sede for m in lugares._datos()[0].values() if m.ccaa == "Comunitat Valenciana"}
+    assert len(sedes) == 36
+    assert all(len(fiestas_locales_propias(s, 2027)) == 2 for s in sedes)
