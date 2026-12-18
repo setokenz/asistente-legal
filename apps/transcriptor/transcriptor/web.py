@@ -33,8 +33,8 @@ from . import __version__
 from .audio import extraer
 from .modelo import Transcripcion, ajustar_turnos
 from .proceso import carpeta_trabajo, cargar_env, guardar_clave, hay_clave, transcribir_audio
-from .revision import NOMBRE_CLAVE_IA, ErrorRevision, aplicar, revisar
-from .salida import escribir_todo
+from .revision import NOMBRE_CLAVE_IA, ErrorRevision, aplicar, poner_nombres, revisar
+from .salida import escribir_docx, escribir_todo
 
 ESTATICOS = Path(__file__).resolve().parent / "interfaz"
 EXTENSIONES = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".mpg", ".mpeg", ".mts", ".wmv",
@@ -218,7 +218,15 @@ class Servicio:
         if not clave:
             raise ValueError("Falta la clave de Anthropic. Escríbela en «Claves».")
         propuesta = revisar(Transcripcion.cargar(t.json), clave)
-        (t.carpeta / "revision.json").write_text(json.dumps(propuesta, ensure_ascii=False), encoding="utf-8")
+        with self.cerrojo:
+            # Los nombres de las voces sin nombre se ponen ya (se puede deshacer).
+            tr = Transcripcion.cargar(t.json)
+            t.historial.append(([p.hablante for p in tr.palabras], dict(tr.nombres)))
+            if poner_nombres(tr, propuesta):
+                tr.guardar(t.json)
+            else:
+                t.historial.pop()
+            (t.carpeta / "revision.json").write_text(json.dumps(propuesta, ensure_ascii=False), encoding="utf-8")
         return propuesta
 
     def documentos(self, t: Trabajo) -> list[str]:
@@ -332,7 +340,14 @@ class Manejador(BaseHTTPRequestHandler):
             if metodo == "GET" and ruta == ("archivo",) and len(partes) == 4 and partes[3] in ("docx", "txt", "srt"):
                 t = s.trabajo(partes[2])
                 destino = t.carpeta / f"{t.base}.{partes[3]}"
-                if not destino.exists():
+                solo = {int(x) for x in (consulta.get("h") or [""])[0].split(",") if x.strip().isdigit()}
+                if solo and partes[3] == "docx":
+                    # Word solo con las intervenciones de las personas filtradas.
+                    tr = Transcripcion.cargar(t.json)
+                    nombres = "-".join(re.sub(r"[^\w]+", "_", tr.nombre(h)).strip("_") for h in sorted(solo))
+                    destino = t.carpeta / f"{t.base}.{nombres[:80]}.docx"
+                    escribir_docx(tr, destino, solo)
+                elif not destino.exists():
                     s.documentos(t)
                 nombre = urllib.parse.quote(destino.name)
                 return self._archivo(destino, descarga=f"attachment; filename*=UTF-8''{nombre}")

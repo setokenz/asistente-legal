@@ -93,6 +93,19 @@
     </section>
     <p class="pie-grupo">Para corregir, pulsa en una palabra y elige quién dice esa frase, o cambia el párrafo entero en su desplegable. Las palabras <mark>resaltadas</mark> son dudosas, pero puede haber errores sin resaltar: coteja con la grabación antes de citar.</p>
 
+    <div class="filtros" id="filtros">
+      <div class="buscador">
+        <input type="search" id="buscar" placeholder="Buscar en la transcripción" aria-label="Buscar en la transcripción" autocomplete="off">
+        <span class="secundario contador" id="contador" aria-live="polite"></span>
+        <button type="button" class="redondo" id="anterior" title="Anterior (Mayús + Intro)" aria-label="Coincidencia anterior" disabled>↑</button>
+        <button type="button" class="redondo" id="siguiente" title="Siguiente (Intro)" aria-label="Coincidencia siguiente" disabled>↓</button>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Mostrar solo lo que dice"></div>
+      <label class="seguir" id="campo-solo" hidden>
+        <input type="checkbox" class="interruptor interruptor--peque" id="solo-coincidencias"> Solo párrafos con resultados
+      </label>
+    </div>
+    <p class="vacio" id="sin-resultados" hidden></p>
     <div id="texto" class="texto"></div>
   </div>
 </main>

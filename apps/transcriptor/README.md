@@ -6,6 +6,7 @@
 - **Fix who said what.** Speaker attribution is automatic and does make mistakes, mostly with distant voices and at turn changes. Reassign any stretch of time to the right person, again without transcribing again.
 - **AI review (optional).** Claude reads the transcript the way a lawyer would: it uses the turns the presiding judge gives out loud and who asks and who answers to name each voice and flag misattributed sentences. Each proposal comes with its reason; nothing changes until you accept it. Only the text is sent (never the audio), to Anthropic, and only when you ask.
 - **Listen while you read.** A player bar stays at the bottom; the word being spoken is highlighted in the text, which scrolls along. Space plays or pauses, the arrow keys jump 5 seconds, and the speed can be lowered for hard passages.
+- **Search and filter by person.** Accent-insensitive search with a hit counter, and chips to show only what one or more speakers said. «Descargar Word» then exports just those interventions. The AI review names the speakers automatically (names you typed yourself are kept).
 - **Case vocabulary.** Pass the names of parties, witnesses and companies and they come out spelled right.
 - **Doubtful words.** Words the engine is unsure of are highlighted in yellow. It also gets words wrong *without* doubting them, so check any passage against the recording before quoting it.
 - **Outputs.** Word, plain text, subtitles (.srt) and a .json with all the data.

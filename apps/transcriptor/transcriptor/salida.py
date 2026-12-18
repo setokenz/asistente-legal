@@ -56,7 +56,8 @@ def subtitulos(t: Transcripcion, maximo_palabras: int = 12, maximo_segundos: flo
     return "\n".join(bloques)
 
 
-def escribir_docx(t: Transcripcion, ruta: Path) -> None:
+def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None) -> None:
+    """Escribe el Word. Con `solo`, únicamente las intervenciones de esos hablantes."""
     from docx import Document
     from docx.enum.text import WD_COLOR_INDEX
     from docx.oxml.ns import qn
@@ -74,12 +75,13 @@ def escribir_docx(t: Transcripcion, ruta: Path) -> None:
         estilo.font.color.rgb = RGBColor(0, 0, 0)
     doc.styles["Normal"].font.size = Pt(11)
 
-    doc.add_heading("Transcripción", level=0)
+    doc.add_heading("Transcripción" if not solo else "Intervenciones de " + ", ".join(t.nombre(h) for h in sorted(solo)), level=0)
     ficha = doc.add_paragraph()
     for etiqueta, valor in (
         ("Grabación", t.origen),
         ("Duración", reloj(t.duracion)),
         ("Hablantes detectados", str(len(t.hablantes()))),
+        *([("Contenido", "solo las intervenciones de " + ", ".join(t.nombre(h) for h in sorted(solo)))] if solo else []),
         ("Sistema", f"{t.motor} ({t.modelo})"),
         ("Fecha de la transcripción", date.today().strftime("%d/%m/%Y")),
     ):
@@ -88,6 +90,8 @@ def escribir_docx(t: Transcripcion, ruta: Path) -> None:
     doc.add_paragraph().add_run(AVISO).italic = True
 
     for i in t.intervenciones():
+        if solo and i.hablante not in solo:
+            continue
         cabecera = doc.add_paragraph()
         cabecera.paragraph_format.space_before = Pt(10)
         cabecera.paragraph_format.space_after = Pt(0)

@@ -14,6 +14,9 @@ const estado = {
   palabraActual: null, // <span> de la palabra que suena
   turnoActual: -1,
   propuesta: null,     // revisión con IA pendiente
+  filtro: new Set(),   // hablantes que se muestran (vacío = todos)
+  coincidencias: [],   // [primera, última] palabra de cada resultado de la búsqueda
+  coincidencia: -1,
   sondeo: null,
 };
 let ultimoEstado = { trabajos: [] };
@@ -229,6 +232,10 @@ async function abrirEditor(id) {
     avisar(error.message, true);
     return;
   }
+  estado.filtro = new Set();
+  $("#word").textContent = "Descargar Word";
+  $("#buscar").value = "";
+  $("#solo-coincidencias").checked = false;
   $("#inicio").hidden = true;
   $("#cabecera").hidden = true;
   $("#editor").hidden = false;
@@ -267,6 +274,100 @@ function pintarEditor() {
   pintarTexto();
 }
 
+// --- Buscador y filtro por persona ---------------------------------------------------------
+
+const normalizar = (t) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+function pintarChips() {
+  const v = estado.vista;
+  const turnos = {};
+  v.intervenciones.forEach((it) => { turnos[it.h] = (turnos[it.h] || 0) + 1; });
+  for (const n of [...estado.filtro]) if (!v.hablantes.some((h) => h.n === n)) estado.filtro.delete(n);
+  $("#chips").innerHTML = v.hablantes.map((h) => `
+    <button type="button" class="chip" data-filtro="${h.n}" style="--color:${color(h.n)}"
+            aria-pressed="${estado.filtro.has(h.n)}" title="Mostrar solo lo que dice ${escapar(h.nombre)}">
+      <span class="punto"></span>${escapar(h.nombre)} <small>${turnos[h.n] || 0}</small>
+    </button>`).join("");
+}
+
+$("#chips").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-filtro]");
+  if (!chip) return;
+  const n = Number(chip.dataset.filtro);
+  if (estado.filtro.has(n)) estado.filtro.delete(n); else estado.filtro.add(n);
+  chip.setAttribute("aria-pressed", String(estado.filtro.has(n)));
+  aplicarFiltros();
+  $("#word").textContent = estado.filtro.size ? "Descargar Word filtrado" : "Descargar Word";
+});
+
+function aplicarFiltros() {
+  const v = estado.vista;
+  // 1. Buscar (sin distinguir acentos ni mayúsculas; la última palabra vale como inicio de palabra).
+  document.querySelectorAll(".coincide, .coincide-actual").forEach((x) => x.classList.remove("coincide", "coincide-actual"));
+  const terminos = $("#buscar").value.split(/\s+/).map(normalizar).filter(Boolean);
+  const porTurno = new Map();
+  estado.coincidencias = [];
+  if (terminos.length) {
+    v.intervenciones.forEach((it, k) => {
+      if (estado.filtro.size && !estado.filtro.has(it.h)) return;
+      const palabras = it.palabras.map((p) => normalizar(p[0]));
+      for (let j = 0; j + terminos.length <= palabras.length; j++) {
+        const encaja = terminos.every((t, x) =>
+          x === terminos.length - 1 ? palabras[j + x].startsWith(t) : palabras[j + x] === t);
+        if (encaja) {
+          estado.coincidencias.push([it.desde + j, it.desde + j + terminos.length - 1]);
+          porTurno.set(k, true);
+        }
+      }
+    });
+  }
+  // 2. Mostrar u ocultar párrafos.
+  const solo = terminos.length && $("#solo-coincidencias").checked;
+  let visibles = 0;
+  document.querySelectorAll(".turno").forEach((art) => {
+    const k = Number(art.dataset.k);
+    const it = v.intervenciones[k];
+    const ver = (!estado.filtro.size || estado.filtro.has(it.h)) && (!solo || porTurno.has(k));
+    art.hidden = !ver;
+    if (ver) visibles++;
+  });
+  for (const [a, b] of estado.coincidencias) {
+    for (let i = a; i <= b; i++) document.querySelector(`span[data-i="${i}"]`)?.classList.add("coincide");
+  }
+  $("#campo-solo").hidden = !terminos.length;
+  const n = estado.coincidencias.length;
+  $("#contador").textContent = terminos.length ? (n ? `${n} resultado${n === 1 ? "" : "s"}` : "Sin resultados") : "";
+  $("#anterior").disabled = $("#siguiente").disabled = !n;
+  estado.coincidencia = -1;
+  const aviso = $("#sin-resultados");
+  aviso.hidden = visibles > 0;
+  aviso.textContent = "Ningún párrafo cumple el filtro.";
+}
+
+function irACoincidencia(paso) {
+  const n = estado.coincidencias.length;
+  if (!n) return;
+  document.querySelectorAll(".coincide-actual").forEach((x) => x.classList.remove("coincide-actual"));
+  estado.coincidencia = (estado.coincidencia + paso + n) % n;
+  const [a, b] = estado.coincidencias[estado.coincidencia];
+  for (let i = a; i <= b; i++) document.querySelector(`span[data-i="${i}"]`)?.classList.add("coincide-actual");
+  document.querySelector(`span[data-i="${a}"]`)?.scrollIntoView({ block: "center" });
+  $("#contador").textContent = `${estado.coincidencia + 1} de ${n}`;
+}
+
+let esperaBusqueda;
+$("#buscar").addEventListener("input", () => {
+  clearTimeout(esperaBusqueda);
+  esperaBusqueda = setTimeout(aplicarFiltros, 120);
+});
+$("#buscar").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); aplicarFiltros(); irACoincidencia(e.shiftKey ? -1 : 1); }
+  if (e.key === "Escape") { $("#buscar").value = ""; aplicarFiltros(); }
+});
+$("#siguiente").addEventListener("click", () => irACoincidencia(1));
+$("#anterior").addEventListener("click", () => irACoincidencia(-1));
+$("#solo-coincidencias").addEventListener("change", aplicarFiltros);
+
 function pintarHablantes() {
   const v = estado.vista;
   const primera = {};
@@ -304,6 +405,8 @@ function pintarTexto() {
   }).join("");
   estado.palabraActual = null;
   estado.turnoActual = -1;
+  pintarChips();
+  aplicarFiltros();
   marcarPropuestas();
   sincronizar();
 }
@@ -352,8 +455,11 @@ $("#word").addEventListener("click", async () => {
   const id = estado.vista.id;
   try {
     await api("documentos/" + encodeURIComponent(id), { metodo: "POST" });
-    window.location.href = `/api/archivo/${encodeURIComponent(id)}/docx?t=${encodeURIComponent(TOKEN)}`;
-    avisar("Word generado. También está en la carpeta de la transcripción.");
+    const filtro = [...estado.filtro].sort((a, b) => a - b).join(",");
+    window.location.href = `/api/archivo/${encodeURIComponent(id)}/docx?t=${encodeURIComponent(TOKEN)}` +
+      (filtro ? `&h=${filtro}` : "");
+    avisar(filtro ? "Word con las intervenciones filtradas. También está en la carpeta de la transcripción."
+                  : "Word generado. También está en la carpeta de la transcripción.");
   } catch (error) {
     avisar(error.message, true);
   }
@@ -550,7 +656,7 @@ const panel = $("#panel");
 async function cargarPropuesta() {
   try {
     const p = await api("revision/" + encodeURIComponent(estado.vista.id));
-    estado.propuesta = p.cambios.length || p.nombres.length ? p : null;
+    estado.propuesta = p.cambios.length || p.nombres.some((n) => n.estado === "conflicto") ? p : null;
   } catch (_) {
     estado.propuesta = null;
   }
@@ -579,11 +685,13 @@ async function pedirRevision() {
     <p>Claude está leyendo la transcripción.<br>Puede tardar uno o dos minutos.</p></div>`;
   try {
     estado.propuesta = await api("revision/" + encodeURIComponent(estado.vista.id), { metodo: "POST" });
+    estado.vista = await api("transcripcion/" + encodeURIComponent(estado.vista.id));
+    pintarEditor();
   } catch (error) {
     $("#panel-cuerpo").innerHTML = `<p class="vacio">${escapar(error.message)}</p>`;
     return;
   }
-  $("#revisar").classList.toggle("pendiente", Boolean(estado.propuesta.cambios.length || estado.propuesta.nombres.length));
+  $("#revisar").classList.toggle("pendiente", Boolean(estado.propuesta.cambios.length));
   pintarPanel();
 }
 
@@ -596,18 +704,28 @@ function nombreDe(n) {
 function pintarPanel() {
   const p = estado.propuesta;
   panel.hidden = false;
-  if (!p || (!p.cambios.length && !p.nombres.length)) {
-    $("#panel-cuerpo").innerHTML = `<p class="vacio">Claude no propone ningún cambio.</p>`;
+  if (!p || (!p.cambios.length && !p.nombres.some((n) => n.estado === "conflicto"))) {
+    const puestos = p ? p.nombres.filter((n) => n.estado === "aplicado").length : 0;
+    $("#panel-cuerpo").innerHTML = `<p class="vacio">${puestos ? `He puesto el nombre de ${puestos} voces. ` : ""}Claude no propone ningún otro cambio.</p>`;
     $("#panel-pie").hidden = true;
     return;
   }
-  const nombres = p.nombres.map((n) => `
-    <label class="propuesta-fila">
-      <input type="checkbox" data-nombre-ia="${n.hablante}" checked>
-      <span class="cambio-hablante" style="--color:${color(n.hablante)}">
-        ${escapar(estado.vista.hablantes.find((h) => h.n === n.hablante)?.nombre || `Hablante ${n.hablante}`)} → <span>${escapar(n.nombre)}</span></span>
-      <span class="propuesta-fila__meta">${escapar(n.motivo)}</span>
-    </label>`).join("");
+  const nombres = p.nombres.map((n) => {
+    const actual = estado.vista.hablantes.find((h) => h.n === n.hablante)?.nombre || `Hablante ${n.hablante}`;
+    if (n.estado === "conflicto") {
+      return `<label class="propuesta-fila">
+        <input type="checkbox" data-nombre-ia="${n.hablante}">
+        <span class="cambio-hablante" style="--color:${color(n.hablante)}">Cambiar «${escapar(actual)}» por <span>«${escapar(n.nombre)}»</span></span>
+        <span class="propuesta-fila__meta">${escapar(n.motivo)} Lo habías nombrado tú: se mantiene salvo que lo marques.</span>
+      </label>`;
+    }
+    const nota = n.estado === "nuevo" ? "Persona que el sistema no había separado: aparecerá al aceptar sus frases." : "Puesto.";
+    return `<div class="propuesta-fila">
+      <span class="marca-ok" aria-hidden="true">${n.estado === "nuevo" ? "＋" : "✓"}</span>
+      <span class="cambio-hablante" style="--color:${color(n.hablante)}">${n.estado === "nuevo" ? `Hablante ${n.hablante}` : ""} <span>${escapar(n.nombre)}</span></span>
+      <span class="propuesta-fila__meta">${escapar(n.motivo)} ${nota}</span>
+    </div>`;
+  }).join("");
   const cambios = p.cambios.map((c) => `
     <div class="propuesta-fila" data-ir="${c.desde}">
       <input type="checkbox" data-cambio="${c.id}" checked aria-label="Aplicar este cambio">

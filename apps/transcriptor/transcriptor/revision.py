@@ -198,17 +198,47 @@ def validar(datos: dict, trozos: list[dict], t: Transcripcion) -> dict:
     return {"modelo": MODELO, "cambios": cambios, "nombres": nombres}
 
 
+def poner_nombres(t: Transcripcion, propuesta: dict) -> int:
+    """Pone directamente los nombres que propone la IA a las voces que aún no tienen nombre.
+
+    Marca cada propuesta de nombre con su estado: «aplicado» (puesto ahora), «nuevo» (para
+    una persona que solo existirá si se aceptan sus frases) o «conflicto» (la voz ya tenía
+    un nombre escrito por quien revisa: se respeta y la propuesta queda para que decida).
+    """
+    existentes = set(t.hablantes())
+    puestos = 0
+    for n in propuesta.get("nombres", []):
+        clave = str(n["hablante"])
+        if n["hablante"] not in existentes:
+            n["estado"] = "nuevo"
+        elif clave in t.nombres:
+            n["estado"] = "conflicto"
+        else:
+            t.nombres[clave] = n["nombre"]
+            n["estado"] = "aplicado"
+            puestos += 1
+    return puestos
+
+
 def aplicar(t: Transcripcion, propuesta: dict, cambios: list[int], nombres: list[int]) -> int:
-    """Aplica las propuestas elegidas. Devuelve cuántas palabras cambian de hablante."""
+    """Aplica las propuestas elegidas. Devuelve cuántas palabras cambian de hablante.
+
+    Las personas nuevas reciben el nombre propuesto en cuanto se acepta alguna de sus frases.
+    """
     elegidos = set(cambios)
     movidas = 0
+    destinos = set()
     for c in propuesta.get("cambios", []):
         if c["id"] in elegidos:
+            destinos.add(c["a"])
             for p in t.palabras[c["desde"]:c["hasta"] + 1]:
                 if p.hablante != c["a"]:
                     p.hablante = c["a"]
                     movidas += 1
     for n in propuesta.get("nombres", []):
-        if n["hablante"] in nombres:
+        estado = n.get("estado")
+        elegido = n["hablante"] in nombres
+        nuevo_aceptado = estado == "nuevo" and n["hablante"] in destinos and str(n["hablante"]) not in t.nombres
+        if elegido or nuevo_aceptado:
             t.nombres[str(n["hablante"])] = n["nombre"]
     return movidas

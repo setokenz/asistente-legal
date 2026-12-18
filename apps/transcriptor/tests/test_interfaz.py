@@ -150,6 +150,16 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertEqual(datos[:2], b"PK")
         self.assertIn("attachment", r.getheader("Content-Disposition"))
         self.assertEqual(self.pedir("GET", f"/api/archivo/{t['id']}/json?t={self.token}", token=False)[0], 404)
+        # Word solo con las intervenciones de una persona (el filtro de la pantalla).
+        estado, datos, r = self.pedir("GET", f"/api/archivo/{t['id']}/docx?t={self.token}&h=3", token=False)
+        self.assertEqual(estado, 200)
+        self.assertIn("Hablante_3", r.getheader("Content-Disposition"))
+        import io
+        from docx import Document
+        textos = [p.text for p in Document(io.BytesIO(datos)).paragraphs]
+        self.assertIn("venia, señoría.", textos)
+        self.assertNotIn("Buenos días. Con la", textos)
+        self.assertIn("Intervenciones de Hablante 3", textos)
 
     def test_cortes_del_navegador_no_ensucian_la_ventana(self):
         import contextlib, io
@@ -198,13 +208,29 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertIn("[2] 00:00:03 H2: Con la venia, señoría.", enviado["texto"])
         self.assertEqual([(c["fragmento"], c["de"], c["a"]) for c in propuesta["cambios"]], [(2, 2, 3)])
         self.assertEqual(self.json("GET", ruta)[1]["cambios"][0]["texto"], "Con la venia, señoría.")
-        # Se aplican solo los nombres elegidos; el cambio también, y la propuesta desaparece.
-        _, v = self.json("POST", f"/api/transcripcion/{t['id']}",
-                         {"op": "revision", "cambios": [1], "nombres": [1]})
-        self.assertEqual([(h["n"], h["nombre"]) for h in v["hablantes"]], [(1, "Magistrada"), (3, "Hablante 3")])
+        # El nombre de la voz 1, que no tenía, se pone solo; el de la persona nueva espera a sus frases.
+        self.assertEqual([(n["hablante"], n["estado"]) for n in propuesta["nombres"]], [(1, "aplicado"), (3, "nuevo")])
+        _, v = self.json("GET", f"/api/transcripcion/{t['id']}")
+        self.assertEqual([(h["n"], h["nombre"]) for h in v["hablantes"]], [(1, "Magistrada"), (2, "Hablante 2")])
+        # Al aceptar la frase, la persona nueva aparece ya con su nombre y la propuesta desaparece.
+        _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "revision", "cambios": [1], "nombres": []})
+        self.assertEqual([(h["n"], h["nombre"]) for h in v["hablantes"]], [(1, "Magistrada"), (3, "Letrado")])
         self.assertEqual(self.json("GET", ruta)[1]["cambios"], [])
         _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "deshacer"})
-        self.assertEqual([h["n"] for h in v["hablantes"]], [1, 2])
+        _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "deshacer"})
+        self.assertEqual([(h["n"], h["nombre"]) for h in v["hablantes"]], [(1, "Hablante 1"), (2, "Hablante 2")])
+
+    def test_nombres_de_la_ia_respetan_los_tuyos(self):
+        from transcriptor.modelo import Palabra
+        from transcriptor.revision import aplicar, poner_nombres
+        t = Transcripcion("v", "deepgram", "m", "es", 3, [Palabra("Hola.", 0, 1, 1), Palabra("Sí.", 1, 2, 2)],
+                          {"2": "Fiscal (mío)"})
+        propuesta = {"cambios": [], "nombres": [{"hablante": 1, "nombre": "Magistrada", "motivo": ""},
+                                                {"hablante": 2, "nombre": "Fiscal", "motivo": ""}]}
+        self.assertEqual(poner_nombres(t, propuesta), 1)
+        self.assertEqual(t.nombres, {"1": "Magistrada", "2": "Fiscal (mío)"})
+        aplicar(t, propuesta, [], [2])  # solo si quien revisa lo elige
+        self.assertEqual(t.nombres["2"], "Fiscal")
 
     def test_4_rechaza_lo_que_no_es_video(self):
         consulta = urllib.parse.urlencode({"nombre": "contrato.pdf"})
