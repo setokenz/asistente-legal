@@ -15,3 +15,8 @@ apps/fastsign/src/FastSign/Recursos/
 
 # Cachés de herramientas locales
 .impeccable/
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/

@@ -1,0 +1,139 @@
+"""Festivos de cada municipio, tomados de festivos.io y guardados en copia local.
+
+festivos.io publica, por código INE, los festivos nacionales, autonómicos y
+locales con la referencia del boletín oficial (datos CC BY 4.0). Aquí se
+descargan, se guardan en disco y se sirven desde esa copia. Si no hay datos de
+un año, se dice: nunca se calcula un plazo sin calendario.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Protocol
+
+URL = "https://festivos.io/v1/{anio}/municipio/{ine}.json"
+ATRIBUCION = "Festivos: festivos.io (CC BY 4.0), a partir de los boletines oficiales que cita cada fecha."
+DIAS_VALIDEZ_COPIA = 7  # la copia local se refresca pasado este tiempo, por si hay correcciones
+
+
+class DatosNoDisponibles(RuntimeError):
+    """No hay calendario de festivos para ese municipio y año."""
+
+
+@dataclass(frozen=True)
+class Festivo:
+    fecha: date
+    nombre: str
+    nivel: str  # nacional, autonómico o local
+    referencia: str
+    url: str
+
+
+@dataclass
+class CalendarioAnual:
+    ine: str
+    anio: int
+    festivos: dict[date, Festivo]
+    local_pendiente: bool
+    actualizado: str
+    avisos: list[str] = field(default_factory=list)
+
+    @property
+    def locales(self) -> list[Festivo]:
+        return [f for f in self.festivos.values() if f.nivel == "local"]
+
+
+class Fuente(Protocol):
+    def anual(self, ine: str, anio: int) -> CalendarioAnual: ...
+
+
+_NIVELES = {"national": "nacional", "regional": "autonómico", "local": "local"}
+
+
+def interpretar(datos: dict, ine: str, anio: int) -> CalendarioAnual:
+    festivos: dict[date, Festivo] = {}
+    for h in datos.get("holidays", []):
+        d = date.fromisoformat(h["date"])
+        nombre = h.get("name") or {}
+        nombre = nombre.get("es") or next(iter(nombre.values()), "Festivo") if isinstance(nombre, dict) else str(nombre)
+        fuente = h.get("source") or {}
+        nivel = _NIVELES.get(h.get("level", ""), h.get("level", ""))
+        # Si un día consta dos veces, manda el nivel más alto (nacional sobre local).
+        if d not in festivos or nivel == "nacional":
+            festivos[d] = Festivo(d, nombre, nivel, fuente.get("ref", ""), fuente.get("url", ""))
+    cal = CalendarioAnual(ine, anio, festivos, datos.get("local_status") == "pending",
+                          datos.get("last_updated", ""))
+    n_locales = len(cal.locales)
+    if cal.local_pendiente or n_locales == 0:
+        cal.avisos.append(f"Faltan las fiestas locales de {anio} de este municipio (aún no publicadas o no "
+                          "incorporadas): el resultado puede variar. Compruébalas en el boletín oficial.")
+    elif n_locales != 2:
+        cal.avisos.append(f"Constan {n_locales} fiestas locales en {anio} para este municipio en lugar de las "
+                          "dos habituales; revísalas.")
+    return cal
+
+
+class FestivosIO:
+    """Descarga de festivos.io con copia en disco."""
+
+    def __init__(self, carpeta: str | os.PathLike | None = None, sin_red: bool = False):
+        carpeta = carpeta or os.environ.get("PLAZOS_DATOS") or Path.home() / ".plazos" / "festivos"
+        self.carpeta = Path(carpeta)
+        self.sin_red = sin_red or os.environ.get("PLAZOS_SIN_RED") == "1"
+        self._memoria: dict[tuple[str, int], CalendarioAnual] = {}
+
+    def _ruta(self, ine: str, anio: int) -> Path:
+        return self.carpeta / str(anio) / f"{ine}.json"
+
+    def _descargar(self, ine: str, anio: int) -> dict:
+        peticion = urllib.request.Request(URL.format(anio=anio, ine=ine), headers={"User-Agent": "plazos-mcp"})
+        with urllib.request.urlopen(peticion, timeout=20) as r:
+            return json.load(r)
+
+    def anual(self, ine: str, anio: int) -> CalendarioAnual:
+        clave = (ine, anio)
+        if clave in self._memoria:
+            return self._memoria[clave]
+        ruta = self._ruta(ine, anio)
+        copia = json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else None
+        caducada = copia is None or time.time() - ruta.stat().st_mtime > DIAS_VALIDEZ_COPIA * 86400
+        aviso = None
+        if caducada and not self.sin_red:
+            try:
+                copia = self._descargar(ine, anio)
+                ruta.parent.mkdir(parents=True, exist_ok=True)
+                ruta.write_text(json.dumps(copia, ensure_ascii=False), encoding="utf-8")
+            except urllib.error.HTTPError as e:
+                if e.code == 404 and copia is None:
+                    raise DatosNoDisponibles(
+                        f"No hay calendario de festivos de {anio} para el municipio {ine}: festivos.io aún "
+                        "no lo publica. No calculo plazos sin calendario.") from None
+                aviso = f"No he podido actualizar los festivos de {anio} (error {e.code}); uso la copia guardada."
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+                aviso = f"No he podido conectar con festivos.io ({e}); uso la copia guardada de {anio}."
+        if copia is None:
+            raise DatosNoDisponibles(
+                f"No tengo los festivos de {anio} del municipio {ine} y no he podido descargarlos. "
+                "No calculo plazos sin calendario.")
+        cal = interpretar(copia, ine, anio)
+        if aviso:
+            cal.avisos.append(aviso)
+        self._memoria[clave] = cal
+        return cal
+
+    def estado(self) -> dict:
+        anios: dict[str, int] = {}
+        if self.carpeta.exists():
+            for d in sorted(self.carpeta.iterdir()):
+                if d.is_dir():
+                    anios[d.name] = sum(1 for _ in d.glob("*.json"))
+        return {"carpeta": str(self.carpeta), "municipios_guardados_por_anio": anios,
+                "origen": "https://festivos.io", "licencia": "CC BY 4.0",
+                "refresco": f"cada {DIAS_VALIDEZ_COPIA} días al consultarse"}
