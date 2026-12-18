@@ -198,3 +198,9 @@ def test_fiestas_locales_de_cataluna_2027():
 def test_ningun_municipio_tiene_mas_de_dos_fiestas_propias():
     from plazos.calendario import _propias
     assert all(len(v) == 2 for v in _propias().values())
+
+
+def test_fiestas_locales_de_castilla_la_mancha_2027():
+    assert {f.fecha for f in fiestas_locales_propias("45168", 2027)} == {date(2027, 3, 19), date(2027, 3, 29)}
+    sedes = {m.ine_sede for m in lugares._datos()[0].values() if m.ccaa == "Castilla-La Mancha"}
+    assert len(sedes) == 31 and all(len(fiestas_locales_propias(s, 2027)) == 2 for s in sedes)

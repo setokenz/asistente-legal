@@ -8,7 +8,7 @@ Uso, cada año, cuando el boletín publica la resolución:
         https://dogv.gva.es/datos/2026/12/04/pdf/2026_38161_es.pdf >> src/plazos/datos/fiestas_locales.csv
 
 Formatos: dogv (Comunitat Valenciana), bocm (Madrid), bon (Navarra; admite la página HTML del
-anuncio) y dogc (Cataluña). Escribe las filas por la salida estándar y, por la de errores, las entradas que no ha
+anuncio), dogc (Cataluña) y docm (Castilla-La Mancha). Escribe las filas por la salida estándar y, por la de errores, las entradas que no ha
 sabido leer con seguridad (se dejan fuera: mejor un hueco avisado que una fecha dudosa).
 """
 
@@ -104,7 +104,23 @@ def entradas_dogc(lineas):
                 yield [provincias, m[1], m[2]]
 
 
-FORMATOS = {"dogv": (entradas_dogv, 2, ()), "bocm": (entradas_bocm, 2, ()), "dogc": (entradas_dogc, 2, ()),
+PROVINCIAS_CLM = {"albacete": "02", "ciudad real": "13", "cuenca": "16", "guadalajara": "19", "toledo": "45"}
+
+
+def entradas_docm(lineas):
+    """Castilla-La Mancha: una tabla por provincia con el municipio y, a su derecha, las dos fechas."""
+    provincia = None
+    for linea in lineas:
+        m = re.match(r"^\s*Relación de Fiestas Locales de (.+?)\s*$", linea)
+        if m:
+            provincia = PROVINCIAS_CLM[m[1].lower()]
+            continue
+        m = re.match(r"^\s*(\S.*?)\s{2,}(\d{1,2}\s.*|[Nn]o .*)$", linea)
+        if provincia and m:
+            yield [provincia, m[1], m[2]]
+
+
+FORMATOS = {"dogv": (entradas_dogv, 2, ()), "bocm": (entradas_bocm, 2, ()), "dogc": (entradas_dogc, 2, ()), "docm": (entradas_docm, 2, ()),
             # En Navarra la segunda fiesta local es común: 3 de diciembre, Día de Navarra.
             "bon": (entradas_bon, 1, ((12, 3, "San Francisco Javier, Día de Navarra"),))}
 
@@ -121,6 +137,8 @@ def fechas(texto, anio):
 
 def ine_de(provincia, nombre, indice):
     claves = set()
+    # «Cierva (La)» es «La Cierva».
+    nombre = re.sub(r"^(.*?)\s*\((el|la|los|las|els|les)\)\s*$", r"\2 \1", nombre, flags=re.I)
     for parte in re.sub(r"\(.*?\)", "", nombre).split("/"):
         parte = parte.strip()
         m = re.match(r"^(.*),\s*(EL|LA|LOS|LAS|ELS|LES|ES|SA|SES|L'?|L’)$", parte, re.I)
@@ -154,7 +172,7 @@ def main():
         f = fechas(_ENTIDAD_MENOR.sub(".", detalle), anio)
         if ine is None or len(f) != n_fechas:
             dudosas += 1
-            if formato in ("dogv", "bocm"):  # en los demás la lista incluye cientos de núcleos que no son municipios
+            if formato in ("dogv", "bocm", "docm"):  # en los demás la lista incluye cientos de núcleos que no son municipios
                 print(f"SIN CARGAR: {nombre} ({provincia}): {detalle[:120]}", file=sys.stderr)
             continue
         if ine in filas or ine in repetidos:
