@@ -151,6 +151,18 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertIn("attachment", r.getheader("Content-Disposition"))
         self.assertEqual(self.pedir("GET", f"/api/archivo/{t['id']}/json?t={self.token}", token=False)[0], 404)
 
+    def test_cortes_del_navegador_no_ensucian_la_ventana(self):
+        import contextlib, io
+        for error, se_muestra in ((ConnectionAbortedError(10053, "anulada"), False),
+                                  (ConnectionResetError(), False), (ValueError("fallo real"), True)):
+            salida = io.StringIO()
+            with contextlib.redirect_stderr(salida):
+                try:
+                    raise error
+                except Exception:
+                    self.servidor.handle_error(None, ("127.0.0.1", 1))
+            self.assertEqual(bool(salida.getvalue()), se_muestra, error)
+
     def test_4_rechaza_lo_que_no_es_video(self):
         consulta = urllib.parse.urlencode({"nombre": "contrato.pdf"})
         estado, datos = self.json("POST", "/api/subir?" + consulta, b"%PDF-1.7")

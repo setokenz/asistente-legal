@@ -305,6 +305,8 @@ class Manejador(BaseHTTPRequestHandler):
                 nombre = urllib.parse.quote(destino.name)
                 return self._archivo(destino, descarga=f"attachment; filename*=UTF-8''{nombre}")
             return self._error(404, "No existe.")
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True  # el navegador ha cortado; no hay a quién responder
         except LookupError as error:
             self._error(404, str(error))
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
@@ -438,11 +440,21 @@ def _abrir_carpeta(carpeta: Path) -> None:
         subprocess.Popen(["xdg-open", str(carpeta)])
 
 
+class ServidorLocal(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # El navegador corta conexiones a menudo (al saltar de minuto en el audio, al cerrar la
+        # pestaña…). Windows lo comunica como WinError 10053; no es un fallo y no se muestra.
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def crear_servidor(puerto: int = 0, carpeta: Path | None = None) -> tuple[ThreadingHTTPServer, str]:
     token = secrets.token_urlsafe(24)
     servicio = Servicio(carpeta or carpeta_trabajo())
-    servidor = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
-    servidor.daemon_threads = True
+    servidor = ServidorLocal(("127.0.0.1", puerto), Manejador)
     Manejador.servicio, Manejador.token, Manejador.puerto = servicio, token, servidor.server_port
     return servidor, token
 
