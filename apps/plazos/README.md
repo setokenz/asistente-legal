@@ -45,7 +45,7 @@ plazos-mcp --http --host 0.0.0.0 --port 8765
 ### Data and yearly updates
 
 - **Holidays** come from [festivos.io](https://festivos.io) (CC BY 4.0), which compiles national, regional and local holidays from the official bulletins. Plazos downloads each town's calendar the first time it is needed, keeps a copy in `~/.plazos/festivos` (override with `PLAZOS_DATOS`) and refreshes it weekly, so new years and corrections arrive without a new release.
-- **Local holidays festivos.io does not have yet** are loaded from the official bulletin into `src/plazos/datos/fiestas_locales.csv`, each row with its bulletin reference, and take precedence. It currently holds 2027 for the 542 municipalities of the Comunitat Valenciana (DOGV no. 10508, 4 December 2026). `herramientas/importar_fiestas_cv.py` rebuilds those rows from each year's DOGV resolution.
+- **Local holidays festivos.io does not have yet** are loaded from the official bulletin into `src/plazos/datos/fiestas_locales.csv`, each row with its bulletin reference, and take precedence. It currently holds 2027 for the Comunitat Valenciana (542 municipalities, DOGV no. 10508), Madrid (171, BOCM no. 299) and Navarra (223, BON no. 243). `herramientas/importar_fiestas.py` rebuilds those rows from each year's resolution.
 - **Judicial districts** come from the Ministry of Justice's *Nomenclátor de Partidos Judiciales* (30 December 2025), in `src/plazos/datos/partidos_judiciales.csv`.
 - **Rules** live in `src/plazos/reglas.py`, one entry per provision, checked against the consolidated BOE text on 18 December 2026. A legal reform is a change to that file.
 

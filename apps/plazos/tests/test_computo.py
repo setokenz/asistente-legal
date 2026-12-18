@@ -181,3 +181,10 @@ def test_todas_las_sedes_valencianas_tienen_fiestas_locales_de_2027():
     sedes = {m.ine_sede for m in lugares._datos()[0].values() if m.ccaa == "Comunitat Valenciana"}
     assert len(sedes) == 36
     assert all(len(fiestas_locales_propias(s, 2027)) == 2 for s in sedes)
+
+
+def test_fiestas_locales_de_madrid_y_navarra_2027():
+    assert {f.fecha for f in fiestas_locales_propias("28079", 2027)} == {date(2027, 5, 15), date(2027, 11, 9)}
+    # En Navarra una fiesta es propia del municipio y la otra, el 3 de diciembre, común a todos.
+    assert {f.fecha for f in fiestas_locales_propias("31201", 2027)} == {date(2027, 11, 29), date(2027, 12, 3)}
+    assert fiestas_locales_propias("28151", 2027) == []  # Torrelaguna no comunicó sus fiestas
