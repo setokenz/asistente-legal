@@ -99,7 +99,7 @@ def entradas_dogc(lineas):
         if s in PROVINCIAS_DE_COMARCA:
             provincias = tuple(PROVINCIAS_DE_COMARCA[s])
         elif provincias:
-            m = re.match(r"^(.+?),\s+(\d{1,2}\s.*|no .*)$", s)
+            m = re.match(r"^(.+?),\s+(\d{1,2}\s.*|[Pp]ropuesta no .*|[Nn]o .*)$", s)
             if m:
                 yield [provincias, m[1], m[2]]
 
