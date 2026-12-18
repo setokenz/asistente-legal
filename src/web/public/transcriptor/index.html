@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transcriptor: del vídeo de la vista a un Word con quién habla — Asistente Legal</title>
+  <meta name="description" content="El Transcriptor convierte el vídeo de una vista en un Word con cada intervención, quién la hace y en qué minuto, y te deja corregirlo con el audio delante. Una herramienta de cortesía de Táctica Legal, abogados.">
+  <link rel="icon" href="../img/transcriptor.svg">
+  <link rel="stylesheet" href="../estilos.css">
+  <link rel="stylesheet" href="pagina.css">
+</head>
+<body>
+
+<header class="cabecera">
+  <div class="ancho cabecera__fila">
+    <a class="marca" href="../">Asistente Legal</a>
+    <nav class="menu" aria-label="Secciones">
+      <a href="#como-funciona">Cómo funciona</a>
+      <a href="#que-ofrece">Qué ofrece</a>
+      <a href="#limites">Límites</a>
+      <a href="#descarga">Descarga</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="portada">
+    <div class="ancho portada__fila">
+      <div class="portada__texto">
+        <p class="migas"><a href="../">Aplicaciones</a> / Transcriptor</p>
+        <h1>Del vídeo del juicio a un Word con quién dice qué</h1>
+        <p class="entradilla">El <strong>Transcriptor</strong> convierte la grabación de una vista en un documento con cada intervención, quién la hace y en qué minuto. Después la revisas con el audio delante y corriges con un clic lo que el sistema haya atribuido a quien no es.</p>
+        <div class="acciones">
+          <a class="boton" href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.1.0/Transcriptor.zip">Descargar el Transcriptor</a>
+          <a class="enlace-secundario" href="#como-funciona">Ver cómo funciona</a>
+        </div>
+        <p class="detalle-descarga">Versión 0.1 preliminar · Windows 10 u 11 (también macOS y Linux) · Gratuito y de código abierto</p>
+      </div>
+      <img class="portada__icono" src="../img/transcriptor.svg" alt="" width="176" height="176">
+    </div>
+  </section>
+
+  <section id="como-funciona" class="seccion">
+    <div class="ancho">
+      <h2>Cómo funciona</h2>
+      <ol class="recorrido">
+        <li>
+          <div>
+            <h3>Arrastra los vídeos</h3>
+            <p>Abre el Transcriptor y suelta los vídeos en el recuadro: MP4, MKV y casi cualquier otro formato de vídeo o audio. Puedes soltar varios a la vez, por ejemplo las partes de una misma sesión.</p>
+            <p>Antes, si quieres, escribe los nombres propios del caso: partes, testigos, peritos, empresas. Así saldrán bien escritos.</p>
+          </div>
+          <img src="img/arrastrar.webp" width="1500" height="1010" loading="lazy" alt="Pantalla de inicio del Transcriptor: casilla de términos del caso, elección del servidor y recuadro para arrastrar los vídeos.">
+        </li>
+        <li class="sin-captura">
+          <div>
+            <h3>El sistema transcribe y separa las voces</h3>
+            <p>Del vídeo solo se extrae el sonido; la imagen no sale de tu ordenador. Con Deepgram, el sonido se envía a su servidor de la Unión Europea y se excluye de su programa de mejora de modelos. Si prefieres que no salga nada del despacho, el Transcriptor puede usar un motor de código abierto en tu propio ordenador.</p>
+            <p>Al terminar, corrige por sí solo dos errores típicos de los interrogatorios: las frases partidas entre dos hablantes y los «Sí.» o «No.» que quedan dentro de la pregunta.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>Pon nombre a cada voz</h3>
+            <p>Cada voz recibe un número. Escribe a quién corresponde: Magistrada, Fiscal, Letrado de la defensa, Testigo… Pulsa ▶ para oír la primera vez que habla cada uno y reconocerlo.</p>
+            <p>Junto a cada intervención tienes su minuto y un botón para escucharla.</p>
+          </div>
+          <img src="img/editor.webp" width="1500" height="1010" loading="lazy" alt="Editor del Transcriptor: reproductor de audio, casillas con el nombre de cada hablante y la primera intervención.">
+        </li>
+        <li>
+          <div>
+            <h3>Corrige quién habla con un clic</h3>
+            <p>Si una frase está atribuida a quien no es, pulsa en ella y elige quién la dice: solo esa frase, desde esa palabra o hasta esa palabra. El menú te enseña exactamente el fragmento que vas a cambiar.</p>
+            <p>Puedes escuchar desde cualquier palabra y deshacer cualquier cambio.</p>
+          </div>
+          <img src="img/corregir.webp" width="1500" height="910" loading="lazy" alt="Menú de corrección abierto sobre la frase «Protesto, señoría…», con las opciones Esta frase, Desde aquí y Hasta aquí y la lista de hablantes.">
+        </li>
+        <li>
+          <div>
+            <h3>Descarga el Word</h3>
+            <p>Un documento con la ficha de la grabación y cada intervención con su minuto y su hablante. Las palabras en las que el sistema duda van resaltadas en amarillo.</p>
+            <p>También se guardan el texto plano, los subtítulos (.srt) y un archivo de datos para seguir corrigiendo más adelante.</p>
+          </div>
+          <img class="captura--documento" src="img/word.webp" width="755" height="970" loading="lazy" alt="Primera página del Word: ficha de la grabación, aviso de transcripción automática y las intervenciones con minuto y hablante.">
+        </li>
+      </ol>
+      <p class="nota">Las capturas corresponden a una vista de ejemplo inventada.</p>
+    </div>
+  </section>
+
+  <section id="que-ofrece" class="seccion seccion--alterna">
+    <div class="ancho">
+      <h2>Qué ofrece</h2>
+      <div class="rejilla">
+        <article>
+          <h3>Quién habla y cuándo</h3>
+          <p>Cada intervención con su hablante y su minuto, para encontrar un pasaje en la grabación en segundos.</p>
+        </article>
+        <article>
+          <h3>Revisión con el audio delante</h3>
+          <p>Escucha desde cualquier párrafo o palabra. La intervención que suena se resalta en la pantalla.</p>
+        </article>
+        <article>
+          <h3>Pensado para interrogatorios</h3>
+          <p>Corrige solo las frases partidas entre dos hablantes y devuelve las respuestas breves a quien responde. En una vista real de una hora, los errores de atribución bajaron del 7,7 % al 5,6 %.</p>
+        </article>
+        <article>
+          <h3>Los nombres del caso, bien escritos</h3>
+          <p>Indica partes, testigos y empresas antes de transcribir y el sistema los tendrá en cuenta.</p>
+        </article>
+        <article>
+          <h3>Tú decides dónde se procesa</h3>
+          <p>Deepgram en su servidor de la UE, excluido de su programa de mejora de modelos, o un motor de código abierto en tu propio ordenador, sin que el audio salga del despacho.</p>
+        </article>
+        <article>
+          <h3>Todo queda en tu ordenador</h3>
+          <p>Transcripciones, correcciones y documentos se guardan en tu carpeta Documentos. El programa solo atiende desde tu propio equipo.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="limites" class="seccion">
+    <div class="ancho">
+      <h2>Antes de usarlo</h2>
+      <ul class="limites">
+        <li><strong>Es una transcripción automática.</strong> Sirve para trabajar y localizar pasajes; no sustituye a la grabación ni tiene valor de acta.</li>
+        <li><strong>Se equivoca a veces sin dudar.</strong> Puede escribir «aprobado» donde se dijo «probado» sin resaltarlo. Coteja con la grabación cualquier pasaje que vayas a citar.</li>
+        <li><strong>Las voces parecidas o que se pisan se confunden.</strong> Revisa quién habla, sobre todo en los cambios de turno y en las respuestas breves.</li>
+        <li><strong>Con Deepgram, la grabación la trata un tercero.</strong> Es una empresa estadounidense, aunque procese en la UE. Antes de usarlo con una vista, valora el tratamiento de los datos personales de partes y testigos y el secreto profesional. El motor local evita ese envío.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="descarga" class="seccion seccion--alterna">
+    <div class="ancho">
+      <h2>Descarga e instalación</h2>
+      <ol class="lista">
+        <li>Instala <a href="https://www.python.org/downloads/">Python</a> marcando la casilla «Add python.exe to PATH».</li>
+        <li><a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.1.0/Transcriptor.zip">Descarga el ZIP</a> y descomprímelo en cualquier carpeta.</li>
+        <li>Haz doble clic en <strong>Abrir Transcriptor.cmd</strong>. La primera vez instala lo que necesita; después se abre en tu navegador. Deja abierta la ventana negra mientras lo uses.</li>
+        <li>Pulsa <strong>Clave de Deepgram</strong> y pega tu clave, que obtienes en tu cuenta de Deepgram. Se guarda solo en tu ordenador.</li>
+      </ol>
+      <p class="nota">Necesitas conexión a internet y una cuenta de Deepgram, que cobra por minuto de audio. Para el motor local hace falta un ordenador con tarjeta gráfica NVIDIA y unos 6 GB para los modelos. En macOS y Linux se abre desde la terminal. Si Windows muestra «Windows protegió su PC», pulsa «Más información» y «Ejecutar de todas formas». El código está en <a href="https://github.com/setokenz/asistente-legal/tree/main/apps/transcriptor">GitHub</a>, con licencia AGPL-3.0.</p>
+    </div>
+  </section>
+
+  <section class="seccion cortesia">
+    <div class="ancho cortesia__fila">
+      <a href="https://tacticalegal.pro"><img src="../img/tactica-legal.svg" alt="Táctica Legal" width="260"></a>
+      <p>Una herramienta de cortesía de <strong>Táctica Legal</strong>, abogados.<br>
+        <a href="https://tacticalegal.pro">tacticalegal.pro</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="ancho">
+    <p><a href="../">Asistente Legal</a> · <a href="https://tacticalegal.pro">Táctica Legal</a>, abogados</p>
+  </div>
+</footer>
+
+</body>
+</html>
