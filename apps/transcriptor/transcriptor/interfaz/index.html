@@ -4,112 +4,161 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="token" content="__TOKEN__">
-<title>Transcriptor de vistas</title>
+<title>Transcriptor</title>
 <link rel="stylesheet" href="/estilos.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
-<header class="cabecera">
+<header class="cabecera" id="cabecera">
   <div class="ancho cabecera__fila">
-    <h1 class="marca">Transcriptor <span>de vistas</span></h1>
-    <button type="button" class="boton boton--texto" id="boton-clave">Clave de Deepgram</button>
+    <p class="marca">Transcriptor</p>
+    <button type="button" class="boton-texto" id="boton-claves">Claves</button>
   </div>
 </header>
 
 <main id="inicio" class="ancho">
-  <div class="aviso aviso--clave" id="aviso-clave" hidden>
+  <div class="aviso aviso--atencion" id="aviso-clave" hidden>
     <p>Para transcribir con Deepgram falta tu clave.</p>
     <button type="button" class="boton" id="poner-clave">Escribir la clave</button>
   </div>
 
-  <section class="bloque">
-    <h2>Nueva transcripción</h2>
-    <div class="opciones">
-      <label class="campo campo--ancho">
-        <span class="campo__etiqueta">Nombres propios y términos del caso <em>opcional</em></span>
-        <textarea id="terminos" rows="2" placeholder="Construcciones Levante, Llorens, Ferrer, cláusula suelo"></textarea>
-        <span class="campo__ayuda">Partes, testigos, peritos, empresas y palabras técnicas, separados por comas. Mejora mucho cómo se escriben.</span>
-      </label>
-      <label class="campo">
-        <span class="campo__etiqueta">Dónde se transcribe</span>
-        <select id="motor">
-          <option value="deepgram-eu">Deepgram, servidor en la UE</option>
-          <option value="deepgram-us">Deepgram, servidor en EE. UU.</option>
-          <option value="local">En este ordenador (código abierto)</option>
-        </select>
-      </label>
-      <label class="campo" id="campo-hablantes" hidden>
-        <span class="campo__etiqueta">Personas que hablan <em>si lo sabes</em></span>
-        <input id="hablantes" type="number" min="1" max="30" inputmode="numeric">
-      </label>
-      <div class="casillas">
-        <label class="casilla" id="casilla-mejora">
-          <input type="checkbox" id="excluir" checked>
-          <span>Excluir la grabación del programa de mejora de modelos de Deepgram <small>(puede encarecer el minuto)</small></span>
-        </label>
-        <label class="casilla">
-          <input type="checkbox" id="realzar">
-          <span>Realzar voces bajas <small>(solo si en una primera pasada faltan palabras: puede confundir hablantes)</small></span>
-        </label>
+  <h1 class="titulo-grande">Nueva transcripción</h1>
+  <section class="grupo" aria-label="Opciones">
+    <label class="fila fila--columna">
+      <span class="fila__etiqueta">Nombres propios y términos del caso <span class="secundario">opcional</span></span>
+      <textarea id="terminos" rows="2" placeholder="Construcciones Levante, Llorens, Ferrer, cláusula suelo"></textarea>
+      <span class="secundario">Partes, testigos, peritos, empresas y palabras técnicas, separados por comas.</span>
+    </label>
+    <label class="fila">
+      <span class="fila__etiqueta">Dónde se transcribe</span>
+      <select id="motor">
+        <option value="deepgram-eu">Deepgram · servidor en la UE</option>
+        <option value="deepgram-us">Deepgram · servidor en EE. UU.</option>
+        <option value="local">En este ordenador (código abierto)</option>
+      </select>
+    </label>
+    <label class="fila" id="campo-hablantes" hidden>
+      <span class="fila__etiqueta">Personas que hablan <span class="secundario">si lo sabes</span></span>
+      <input id="hablantes" type="number" min="1" max="30" inputmode="numeric">
+    </label>
+    <label class="fila" id="casilla-mejora">
+      <span class="fila__etiqueta">Excluir del programa de mejora de Deepgram
+        <span class="secundario">Puede encarecer el minuto.</span></span>
+      <input type="checkbox" class="interruptor" id="excluir" checked>
+    </label>
+    <label class="fila">
+      <span class="fila__etiqueta">Realzar voces bajas
+        <span class="secundario">Solo si en una primera pasada faltan palabras: puede confundir hablantes.</span></span>
+      <input type="checkbox" class="interruptor" id="realzar">
+    </label>
+  </section>
+
+  <label class="zona" id="zona" tabindex="0">
+    <input type="file" id="archivos" multiple accept="video/*,audio/*,.mkv,.mts">
+    <span class="zona__icono" aria-hidden="true">⇪</span>
+    <span class="zona__titulo">Arrastra aquí los vídeos del juicio</span>
+    <span class="secundario">MP4, MKV u otros formatos de vídeo o audio. Puedes soltar varios a la vez, o hacer clic para elegirlos.</span>
+  </label>
+  <p class="pie-grupo">Con Deepgram solo se envía el sonido, no la imagen. El vídeo no se modifica.</p>
+
+  <h2 class="titulo-grande">Transcripciones</h2>
+  <ul class="grupo lista" id="lista"></ul>
+  <p class="pie-grupo" id="carpeta"></p>
+</main>
+
+<main id="editor" hidden>
+  <div class="barra-herr">
+    <div class="ancho barra-herr__fila">
+      <button type="button" class="boton-texto boton-texto--volver" id="volver">Transcripciones</button>
+      <div class="barra-herr__acciones">
+        <button type="button" class="boton boton--suave" id="revisar">Revisión con IA</button>
+        <button type="button" class="boton-texto" id="ajustar" title="Corrige frases partidas entre dos hablantes y devuelve los «Sí.» y «No.» a quien responde">Ajuste automático</button>
+        <button type="button" class="boton-texto" id="deshacer" disabled>Deshacer</button>
+        <button type="button" class="boton-texto" id="abrir">Carpeta</button>
+        <button type="button" class="boton" id="word">Descargar Word</button>
       </div>
     </div>
+  </div>
 
-    <label class="zona" id="zona" tabindex="0">
-      <input type="file" id="archivos" multiple accept="video/*,audio/*,.mkv,.mts">
-      <span class="zona__titulo">Arrastra aquí los vídeos del juicio</span>
-      <span class="zona__texto">MP4, MKV u otros formatos de vídeo o audio. Puedes soltar varios a la vez. También puedes hacer clic para elegirlos.</span>
-    </label>
-    <p class="nota">Con Deepgram solo se envía el sonido, no la imagen. El vídeo no se modifica.</p>
-  </section>
+  <div class="ancho">
+    <h1 class="titulo-grande" id="titulo"></h1>
+    <p class="subtitulo" id="ficha"></p>
 
-  <section class="bloque">
-    <h2>Transcripciones</h2>
-    <ul class="lista" id="lista"></ul>
-    <p class="nota" id="carpeta"></p>
-  </section>
+    <section class="grupo hablantes" aria-labelledby="titulo-hablantes">
+      <div class="fila fila--cabecera">
+        <h2 id="titulo-hablantes">Quién habla</h2>
+        <span class="secundario">Escribe el nombre de cada voz. ▶ reproduce la primera vez que habla.</span>
+      </div>
+      <ul id="hablantes-lista"></ul>
+    </section>
+    <p class="pie-grupo">Para corregir, pulsa en una palabra y elige quién dice esa frase, o cambia el párrafo entero en su desplegable. Las palabras <mark>resaltadas</mark> son dudosas, pero puede haber errores sin resaltar: coteja con la grabación antes de citar.</p>
+
+    <div id="texto" class="texto"></div>
+  </div>
 </main>
 
-<main id="editor" class="ancho" hidden>
-  <div class="barra">
-    <button type="button" class="boton boton--texto" id="volver">← Transcripciones</button>
-    <div class="barra__acciones">
-      <button type="button" class="boton boton--texto" id="ajustar" title="Corrige cortes de turno a mitad de frase y devuelve los «Sí.» y «No.» a quien responde">Ajuste automático</button>
-      <button type="button" class="boton boton--texto" id="deshacer" disabled>Deshacer</button>
-      <button type="button" class="boton boton--texto" id="abrir">Abrir carpeta</button>
-      <button type="button" class="boton" id="word">Descargar Word</button>
+<div class="reproductor" id="reproductor" hidden>
+  <div class="ancho reproductor__fila">
+    <div class="reproductor__mandos">
+      <button type="button" class="redondo" id="atras" title="Retroceder 5 segundos (←)" aria-label="Retroceder 5 segundos">−5</button>
+      <button type="button" class="redondo redondo--grande" id="play" title="Reproducir o pausar (barra espaciadora)" aria-label="Reproducir">▶</button>
+      <button type="button" class="redondo" id="adelante" title="Avanzar 5 segundos (→)" aria-label="Avanzar 5 segundos">+5</button>
     </div>
+    <span class="tiempo" id="tiempo">00:00:00</span>
+    <input type="range" id="barra" min="0" max="1" step="0.1" value="0" aria-label="Posición en la grabación">
+    <span class="tiempo tiempo--total" id="duracion">00:00:00</span>
+    <div class="segmentado" role="group" aria-label="Velocidad" id="velocidades">
+      <button type="button" data-v="0.75">0,75×</button><button type="button" data-v="1" aria-pressed="true">1×</button><button type="button" data-v="1.25">1,25×</button><button type="button" data-v="1.5">1,5×</button>
+    </div>
+    <label class="seguir" title="Desplaza el texto para que la palabra que suena esté siempre a la vista">
+      <input type="checkbox" class="interruptor interruptor--peque" id="seguir" checked> Seguir
+    </label>
   </div>
-  <h2 id="titulo"></h2>
-  <p class="nota" id="ficha"></p>
+  <audio id="audio" preload="metadata"></audio>
+</div>
 
-  <div class="reproductor">
-    <audio id="audio" controls preload="metadata"></audio>
+<aside class="panel" id="panel" aria-labelledby="panel-titulo" hidden>
+  <div class="panel__cabecera">
+    <h2 id="panel-titulo">Revisión con IA</h2>
+    <button type="button" class="boton-texto" id="panel-cerrar">Cerrar</button>
   </div>
-
-  <section class="hablantes">
-    <h3>Quién habla</h3>
-    <p class="nota">Escribe el nombre de cada hablante. Para oír a cada uno, pulsa ▶.</p>
-    <ul id="hablantes-lista"></ul>
-  </section>
-
-  <div class="aviso">
-    <p><strong>Para corregir:</strong> si una intervención es de otra persona, cámbiala en su desplegable. Si dentro de un párrafo hay una frase de otra persona (un «Sí.» del interrogado, una pregunta que se cuela), pulsa en ella y elige quién la dice: solo esa frase, desde esa palabra o hasta esa palabra. Las palabras <mark>resaltadas</mark> son dudosas, pero también puede haber errores sin resaltar: coteja con la grabación antes de citar.</p>
+  <div class="panel__cuerpo" id="panel-cuerpo"></div>
+  <div class="panel__pie" id="panel-pie" hidden>
+    <button type="button" class="boton-texto" id="panel-todas">Marcar todas</button>
+    <button type="button" class="boton" id="panel-aplicar">Aplicar</button>
   </div>
-
-  <div id="texto" class="texto"></div>
-</main>
+</aside>
 
 <div class="menu" id="menu" role="menu" hidden></div>
 
-<dialog id="dialogo-clave">
-  <form method="dialog" id="form-clave">
-    <h3>Clave de Deepgram</h3>
-    <p>Se guarda solo en este ordenador. La encontrarás en console.deepgram.com, en «API Keys».</p>
-    <input type="password" id="clave" autocomplete="off" placeholder="Pega aquí la clave" required>
-    <p class="error" id="error-clave"></p>
+<dialog id="dialogo-claves">
+  <form method="dialog" id="form-claves">
+    <h2>Claves</h2>
+    <p class="secundario">Se guardan solo en este ordenador.</p>
+    <label class="campo">
+      <span class="fila__etiqueta">Deepgram <span class="estado-clave" id="estado-deepgram"></span></span>
+      <input type="password" id="clave-deepgram" autocomplete="off" placeholder="Para transcribir · console.deepgram.com">
+    </label>
+    <label class="campo">
+      <span class="fila__etiqueta">Anthropic (Claude) <span class="estado-clave" id="estado-anthropic"></span></span>
+      <input type="password" id="clave-anthropic" autocomplete="off" placeholder="Para la revisión con IA · console.anthropic.com">
+    </label>
+    <p class="error" id="error-claves"></p>
     <div class="dialogo__botones">
-      <button type="button" class="boton boton--texto" id="cancelar-clave">Cancelar</button>
+      <button type="button" class="boton-texto" id="cancelar-claves">Cancelar</button>
       <button type="submit" class="boton">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dialogo-envio">
+  <form method="dialog">
+    <h2>Revisión con IA</h2>
+    <p>Claude leerá la transcripción como un abogado: usará los turnos que da la presidencia, quién pregunta y quién responde, para proponer quién es cada voz y qué frases están mal atribuidas.</p>
+    <p class="aviso aviso--suave">Se enviará a Anthropic el <strong>texto</strong> de la transcripción (no el audio). Valora antes el tratamiento de datos personales y el secreto profesional. Nada se cambia hasta que aceptes cada propuesta.</p>
+    <div class="dialogo__botones">
+      <button type="button" class="boton-texto" id="cancelar-envio">Cancelar</button>
+      <button type="submit" class="boton" id="confirmar-envio" value="si">Enviar y revisar</button>
     </div>
   </form>
 </dialog>

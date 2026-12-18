@@ -12,6 +12,7 @@ requires-python = ">=3.10"
 dependencies = [
     "python-docx>=1.1",
     "imageio-ffmpeg>=0.5",
+    "anthropic>=2.20",  # revisión con IA
 ]
 
 [project.optional-dependencies]

@@ -50,7 +50,7 @@
             <p>Abre el Transcriptor y suelta los vídeos en el recuadro: MP4, MKV y casi cualquier otro formato de vídeo o audio. Puedes soltar varios a la vez, por ejemplo las partes de una misma sesión.</p>
             <p>Antes, si quieres, escribe los nombres propios del caso: partes, testigos, peritos, empresas. Así saldrán bien escritos.</p>
           </div>
-          <img src="img/arrastrar.webp" width="1500" height="1010" loading="lazy" alt="Pantalla de inicio del Transcriptor: casilla de términos del caso, elección del servidor y recuadro para arrastrar los vídeos.">
+          <img src="img/arrastrar.webp" width="1500" height="1080" loading="lazy" alt="Pantalla de inicio del Transcriptor: términos del caso, servidor, interruptores de privacidad y recuadro para arrastrar los vídeos.">
         </li>
         <li class="sin-captura">
           <div>
@@ -61,19 +61,27 @@
         </li>
         <li>
           <div>
-            <h3>Pon nombre a cada voz</h3>
-            <p>Cada voz recibe un número. Escribe a quién corresponde: Magistrada, Fiscal, Letrado de la defensa, Testigo… Pulsa ▶ para oír la primera vez que habla cada uno y reconocerlo.</p>
-            <p>Junto a cada intervención tienes su minuto y un botón para escucharla.</p>
+            <h3>Deja que la IA diga quién es quién</h3>
+            <p>Con la <strong>revisión con IA</strong>, Claude lee la transcripción como lo haría un abogado. Usa los turnos que va dando la presidencia («tiene la palabra el ministerio fiscal», «que pase el testigo») y quién pregunta y quién responde.</p>
+            <p>Propone el papel de cada voz y las frases que están atribuidas a quien no es, cada una con su motivo. Tú escuchas cada propuesta y decides: nada cambia hasta que la aceptas.</p>
           </div>
-          <img src="img/editor.webp" width="1500" height="1010" loading="lazy" alt="Editor del Transcriptor: reproductor de audio, casillas con el nombre de cada hablante y la primera intervención.">
+          <img src="img/revision.webp" width="1500" height="1080" loading="lazy" alt="Panel de la revisión con IA: propuestas de quién es cada hablante y de frases mal atribuidas, cada una con su motivo, su minuto y una casilla para aceptarla.">
         </li>
         <li>
           <div>
-            <h3>Corrige quién habla con un clic</h3>
-            <p>Si una frase está atribuida a quien no es, pulsa en ella y elige quién la dice: solo esa frase, desde esa palabra o hasta esa palabra. El menú te enseña exactamente el fragmento que vas a cambiar.</p>
-            <p>Puedes escuchar desde cualquier palabra y deshacer cualquier cambio.</p>
+            <h3>Escucha y verifica</h3>
+            <p>La barra de reproducción queda siempre abajo. Mientras suena la grabación, la palabra que se está pronunciando se resalta en el texto, y el texto avanza solo para que no la pierdas.</p>
+            <p>Pulsa el minuto de cualquier intervención para escucharla. La barra espaciadora reproduce o pausa, las flechas saltan cinco segundos y puedes bajar la velocidad para los pasajes difíciles.</p>
           </div>
-          <img src="img/corregir.webp" width="1500" height="910" loading="lazy" alt="Menú de corrección abierto sobre la frase «Protesto, señoría…», con las opciones Esta frase, Desde aquí y Hasta aquí y la lista de hablantes.">
+          <img src="img/escuchar.webp" width="1500" height="1080" loading="lazy" alt="Editor durante la reproducción: la palabra que suena aparece resaltada y la barra de reproducción, fija abajo, muestra el tiempo, la velocidad y el interruptor Seguir.">
+        </li>
+        <li>
+          <div>
+            <h3>Corrige con un clic</h3>
+            <p>Si una frase está atribuida a quien no es, pulsa en ella y elige quién la dice: solo esa frase, desde esa palabra o hasta esa palabra. El menú te enseña exactamente el fragmento que vas a cambiar.</p>
+            <p>Puedes deshacer cualquier cambio.</p>
+          </div>
+          <img src="img/corregir.webp" width="1500" height="840" loading="lazy" alt="Menú de corrección abierto sobre la frase «Protesto, señoría…», con las opciones Esta frase, Desde aquí y Hasta aquí y la lista de hablantes.">
         </li>
         <li>
           <div>
@@ -98,11 +106,15 @@
         </article>
         <article>
           <h3>Revisión con el audio delante</h3>
-          <p>Escucha desde cualquier párrafo o palabra. La intervención que suena se resalta en la pantalla.</p>
+          <p>La palabra que suena se resalta en el texto. Escucha desde cualquier intervención o palabra, a la velocidad que necesites.</p>
         </article>
         <article>
           <h3>Pensado para interrogatorios</h3>
           <p>Corrige solo las frases partidas entre dos hablantes y devuelve las respuestas breves a quien responde. En una vista real de una hora, los errores de atribución bajaron del 7,7 % al 5,6 %.</p>
+        </article>
+        <article>
+          <h3>Una segunda lectura con IA</h3>
+          <p>Claude identifica a cada interviniente por cómo se desarrolla la vista y señala las frases mal atribuidas. Tú decides qué aceptar.</p>
         </article>
         <article>
           <h3>Los nombres del caso, bien escritos</h3>
@@ -127,6 +139,7 @@
         <li><strong>Es una transcripción automática.</strong> Sirve para trabajar y localizar pasajes; no sustituye a la grabación ni tiene valor de acta.</li>
         <li><strong>Se equivoca a veces sin dudar.</strong> Puede escribir «aprobado» donde se dijo «probado» sin resaltarlo. Coteja con la grabación cualquier pasaje que vayas a citar.</li>
         <li><strong>Las voces parecidas o que se pisan se confunden.</strong> Revisa quién habla, sobre todo en los cambios de turno y en las respuestas breves.</li>
+        <li><strong>La revisión con IA envía el texto a Anthropic.</strong> Es opcional y se pide cada vez. Sus propuestas pueden equivocarse: escucha cada una antes de aceptarla.</li>
         <li><strong>Con Deepgram, la grabación la trata un tercero.</strong> Es una empresa estadounidense, aunque procese en la UE. Antes de usarlo con una vista, valora el tratamiento de los datos personales de partes y testigos y el secreto profesional. El motor local evita ese envío.</li>
       </ul>
     </div>
@@ -139,9 +152,9 @@
         <li>Instala <a href="https://www.python.org/downloads/">Python</a> marcando la casilla «Add python.exe to PATH».</li>
         <li><a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.1.0/Transcriptor.zip">Descarga el ZIP</a> y descomprímelo en cualquier carpeta.</li>
         <li>Haz doble clic en <strong>Abrir Transcriptor.cmd</strong>. La primera vez instala lo que necesita; después se abre en tu navegador. Deja abierta la ventana negra mientras lo uses.</li>
-        <li>Pulsa <strong>Clave de Deepgram</strong> y pega tu clave, que obtienes en tu cuenta de Deepgram. Se guarda solo en tu ordenador.</li>
+        <li>Pulsa <strong>Claves</strong> y pega tu clave de Deepgram. Si quieres usar la revisión con IA, añade también una clave de la API de Anthropic. Se guardan solo en tu ordenador.</li>
       </ol>
-      <p class="nota">Necesitas conexión a internet y una cuenta de Deepgram, que cobra por minuto de audio. Para el motor local hace falta un ordenador con tarjeta gráfica NVIDIA y unos 6 GB para los modelos. En macOS y Linux se abre desde la terminal. Si Windows muestra «Windows protegió su PC», pulsa «Más información» y «Ejecutar de todas formas». El código está en <a href="https://github.com/setokenz/asistente-legal/tree/main/apps/transcriptor">GitHub</a>, con licencia AGPL-3.0.</p>
+      <p class="nota">Necesitas conexión a internet y una cuenta de Deepgram, que cobra por minuto de audio. La revisión con IA necesita una cuenta de la API de Anthropic, que cobra por uso. Para el motor local hace falta un ordenador con tarjeta gráfica NVIDIA y unos 6 GB para los modelos. En macOS y Linux se abre desde la terminal. Si Windows muestra «Windows protegió su PC», pulsa «Más información» y «Ejecutar de todas formas». El código está en <a href="https://github.com/setokenz/asistente-legal/tree/main/apps/transcriptor">GitHub</a>, con licencia AGPL-3.0.</p>
     </div>
   </section>
 

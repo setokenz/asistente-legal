@@ -12,10 +12,10 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-py -c "import docx, imageio_ffmpeg" 2>nul
+py -c "import docx, imageio_ffmpeg, anthropic" 2>nul
 if errorlevel 1 (
   echo Instalando lo necesario, solo esta vez...
-  py -m pip install --quiet --disable-pip-version-check "python-docx>=1.1" "imageio-ffmpeg>=0.5"
+  py -m pip install --quiet --disable-pip-version-check "python-docx>=1.1" "imageio-ffmpeg>=0.5" "anthropic>=2.20"
   if errorlevel 1 (
     echo.
     echo No se ha podido instalar. Comprueba la conexión a internet y vuelve a intentarlo.

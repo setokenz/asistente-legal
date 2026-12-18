@@ -52,9 +52,9 @@ def guardar_clave(valor: str, nombre: str = NOMBRE_CLAVE) -> Path:
     return archivo
 
 
-def hay_clave() -> bool:
+def hay_clave(nombre: str = NOMBRE_CLAVE) -> bool:
     cargar_env()
-    return bool(os.environ.get(NOMBRE_CLAVE))
+    return bool(os.environ.get(nombre))
 
 
 def transcribir_audio(

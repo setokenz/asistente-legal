@@ -96,7 +96,7 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertEqual(t["estado"], "error")
         self.assertIn("Falta la clave", t["mensaje"])
         self.assertEqual(self.json("POST", "/api/clave", {"clave": "con espacio"})[0], 400)
-        self.assertEqual(self.json("POST", "/api/clave", {"clave": "clave-de-prueba"}), (200, {"clave": True}))
+        self.assertEqual(self.json("POST", "/api/clave", {"clave": "clave-de-prueba"}), (200, {"guardada": "DEEPGRAM_API_KEY"}))
         self.assertIn("DEEPGRAM_API_KEY=clave-de-prueba",
                       (Path(os.environ["TRANSCRIPTOR_CONFIG"]) / ".env").read_text(encoding="utf-8"))
         estado, _ = self.json("POST", f"/api/reintentar/{t['id']}")
@@ -162,6 +162,49 @@ class PruebasInterfaz(unittest.TestCase):
                 except Exception:
                     self.servidor.handle_error(None, ("127.0.0.1", 1))
             self.assertEqual(bool(salida.getvalue()), se_muestra, error)
+
+    def test_revision_con_ia(self):
+        os.environ["DEEPGRAM_API_KEY"] = "clave-de-prueba"
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        t = self.subir_y_esperar()
+        ruta = f"/api/revision/{t['id']}"
+        estado, datos = self.json("POST", ruta)
+        self.assertEqual(estado, 400)
+        self.assertIn("Falta la clave de Anthropic", datos["error"])
+        self.assertEqual(self.json("POST", "/api/clave", {"servicio": "anthropic", "clave": "sk-prueba"}),
+                         (200, {"guardada": "ANTHROPIC_API_KEY"}))
+        _, e = self.json("GET", "/api/estado")
+        self.assertTrue(e["clave_ia"])
+
+        enviado = {}
+
+        def falso(sistema, texto, clave):
+            enviado.update(texto=texto, clave=clave)
+            # Fragmentos: 1 «Buenos días.» 2 «Con la venia, señoría.» 3 «Adelante.»
+            return json.dumps({"hablantes": [{"hablante": 1, "nombre": "Magistrada", "motivo": "abre la sesión"},
+                                             {"hablante": 3, "nombre": "Letrado", "motivo": "pide la venia"}],
+                               "cambios": [{"fragmento": 2, "hablante": 3, "motivo": "«con la venia»"},
+                                           {"fragmento": 3, "hablante": 1, "motivo": "no cambia nada"},
+                                           {"fragmento": 99, "hablante": 1, "motivo": "no existe"}]})
+
+        original = web.revisar
+        web.revisar = lambda tr, clave: original(tr, clave, llamar=falso)
+        try:
+            estado, propuesta = self.json("POST", ruta)
+        finally:
+            web.revisar = original
+        self.assertEqual(estado, 200, propuesta)
+        self.assertEqual(enviado["clave"], "sk-prueba")
+        self.assertIn("[2] 00:00:03 H2: Con la venia, señoría.", enviado["texto"])
+        self.assertEqual([(c["fragmento"], c["de"], c["a"]) for c in propuesta["cambios"]], [(2, 2, 3)])
+        self.assertEqual(self.json("GET", ruta)[1]["cambios"][0]["texto"], "Con la venia, señoría.")
+        # Se aplican solo los nombres elegidos; el cambio también, y la propuesta desaparece.
+        _, v = self.json("POST", f"/api/transcripcion/{t['id']}",
+                         {"op": "revision", "cambios": [1], "nombres": [1]})
+        self.assertEqual([(h["n"], h["nombre"]) for h in v["hablantes"]], [(1, "Magistrada"), (3, "Hablante 3")])
+        self.assertEqual(self.json("GET", ruta)[1]["cambios"], [])
+        _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "deshacer"})
+        self.assertEqual([h["n"] for h in v["hablantes"]], [1, 2])
 
     def test_4_rechaza_lo_que_no_es_video(self):
         consulta = urllib.parse.urlencode({"nombre": "contrato.pdf"})

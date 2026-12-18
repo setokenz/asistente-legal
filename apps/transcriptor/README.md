@@ -4,6 +4,8 @@
 
 - **Speakers.** Each voice gets a number (Hablante 1, 2, 3…). Name them afterwards (Magistrada, Letrado actor, Testigo…) without transcribing again.
 - **Fix who said what.** Speaker attribution is automatic and does make mistakes, mostly with distant voices and at turn changes. Reassign any stretch of time to the right person, again without transcribing again.
+- **AI review (optional).** Claude reads the transcript the way a lawyer would: it uses the turns the presiding judge gives out loud and who asks and who answers to name each voice and flag misattributed sentences. Each proposal comes with its reason; nothing changes until you accept it. Only the text is sent (never the audio), to Anthropic, and only when you ask.
+- **Listen while you read.** A player bar stays at the bottom; the word being spoken is highlighted in the text, which scrolls along. Space plays or pauses, the arrow keys jump 5 seconds, and the speed can be lowered for hard passages.
 - **Case vocabulary.** Pass the names of parties, witnesses and companies and they come out spelled right.
 - **Doubtful words.** Words the engine is unsure of are highlighted in yellow. It also gets words wrong *without* doubting them, so check any passage against the recording before quoting it.
 - **Outputs.** Word, plain text, subtitles (.srt) and a .json with all the data.
@@ -32,7 +34,7 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 
 1. Install [Python](https://www.python.org/downloads/), ticking «Add python.exe to PATH».
 2. Unzip the download and double-click **Abrir Transcriptor.cmd**. The first time it installs what it needs. The app opens in your browser; keep the black window open while you use it.
-3. Click «Clave de Deepgram» and paste your key. It is stored only on your computer.
+3. Click «Claves» and paste your Deepgram key, plus an Anthropic API key if you want the AI review. They are stored only on your computer.
 4. Optionally, type the names of the parties, witnesses and companies of the case.
 5. Drag the videos onto the dotted box. You can drop several at once (for example, the parts of one hearing).
 6. When a transcript is ready, click «Abrir»:
@@ -40,6 +42,7 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
    - If a paragraph belongs to someone else, change it in its drop-down.
    - If someone else starts talking in the middle of a paragraph, click the word where they start.
    - ▶ next to each paragraph plays the recording from that point.
+   - «Revisión con IA» asks Claude for proposals; listen to each with ▶ and untick the ones you disagree with.
    - «Deshacer» undoes the last change.
 7. Click «Descargar Word».
 

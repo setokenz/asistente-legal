@@ -32,7 +32,8 @@ from pathlib import Path
 from . import __version__
 from .audio import extraer
 from .modelo import Transcripcion, ajustar_turnos
-from .proceso import carpeta_trabajo, guardar_clave, hay_clave, transcribir_audio
+from .proceso import carpeta_trabajo, cargar_env, guardar_clave, hay_clave, transcribir_audio
+from .revision import NOMBRE_CLAVE_IA, ErrorRevision, aplicar, revisar
 from .salida import escribir_todo
 
 ESTATICOS = Path(__file__).resolve().parent / "interfaz"
@@ -188,6 +189,13 @@ class Servicio:
                         p.hablante = int(destino)
                 elif op == "ajustar":
                     ajustar_turnos(tr.palabras)
+                elif op == "revision":
+                    propuesta = self.propuesta(t)
+                    if propuesta is None:
+                        raise ValueError("No hay ninguna revisión pendiente.")
+                    aplicar(tr, propuesta, [int(x) for x in orden.get("cambios", [])],
+                            [int(x) for x in orden.get("nombres", [])])
+                    (t.carpeta / "revision.json").unlink()
                 elif op == "nombre":
                     clave, nombre = str(int(orden["hablante"])), str(orden.get("nombre", "")).strip()
                     if nombre:
@@ -199,6 +207,19 @@ class Servicio:
                     raise ValueError("Operación desconocida.")
             tr.guardar(t.json)
         return self.vista(t)
+
+    def propuesta(self, t: Trabajo) -> dict | None:
+        archivo = t.carpeta / "revision.json"
+        return json.loads(archivo.read_text(encoding="utf-8")) if archivo.exists() else None
+
+    def revisar(self, t: Trabajo) -> dict:
+        cargar_env()
+        clave = os.environ.get(NOMBRE_CLAVE_IA)
+        if not clave:
+            raise ValueError("Falta la clave de Anthropic. Escríbela en «Claves».")
+        propuesta = revisar(Transcripcion.cargar(t.json), clave)
+        (t.carpeta / "revision.json").write_text(json.dumps(propuesta, ensure_ascii=False), encoding="utf-8")
+        return propuesta
 
     def documentos(self, t: Trabajo) -> list[str]:
         rutas = escribir_todo(Transcripcion.cargar(t.json), t.carpeta, t.base)
@@ -271,11 +292,14 @@ class Manejador(BaseHTTPRequestHandler):
             s = self.servicio
             if metodo == "GET" and partes[1:] == ["estado"]:
                 trabajos = sorted(s.trabajos.values(), key=lambda t: t.desde, reverse=True)
-                return self._json({"clave": hay_clave(), "carpeta": str(s.carpeta), "version": __version__,
+                return self._json({"clave": hay_clave(), "clave_ia": hay_clave(NOMBRE_CLAVE_IA),
+                                   "carpeta": str(s.carpeta), "version": __version__,
                                    "trabajos": [t.resumen() for t in trabajos]})
             if metodo == "POST" and partes[1:] == ["clave"]:
-                guardar_clave(str(self._leer_json().get("clave", "")))
-                return self._json({"clave": True})
+                datos = self._leer_json()
+                nombre = NOMBRE_CLAVE_IA if datos.get("servicio") == "anthropic" else "DEEPGRAM_API_KEY"
+                guardar_clave(str(datos.get("clave", "")), nombre)
+                return self._json({"guardada": nombre})
             if metodo == "POST" and partes[1:] == ["subir"]:
                 return self._subir(consulta)
             if ruta == ("transcripcion",) and len(partes) == 3:
@@ -285,6 +309,14 @@ class Manejador(BaseHTTPRequestHandler):
                 if metodo == "GET":
                     return self._json(s.vista(t))
                 return self._json(s.editar(t, self._leer_json()))
+            if ruta == ("revision",) and len(partes) == 3:
+                t = s.trabajo(partes[2])
+                if metodo == "GET":
+                    return self._json(s.propuesta(t) or {"cambios": [], "nombres": [], "pendiente": False})
+                try:
+                    return self._json(s.revisar(t))
+                except ErrorRevision as error:
+                    return self._error(502, str(error))
             if metodo == "POST" and ruta == ("documentos",) and len(partes) == 3:
                 return self._json({"rutas": s.documentos(s.trabajo(partes[2]))})
             if metodo == "POST" and ruta == ("reintentar",) and len(partes) == 3:
