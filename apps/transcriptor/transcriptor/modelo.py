@@ -161,3 +161,69 @@ def unir_hablantes(palabras: list[Palabra], origen: int, destino: int) -> int:
             palabra.hablante = destino
             cambiadas += 1
     return cambiadas
+
+
+# --- Ajuste automático de turnos ---------------------------------------------------------
+#
+# En los interrogatorios, las respuestas breves («Sí.», «No.») quedan a menudo dentro del
+# párrafo de quien pregunta: «¿Es usted alcaldesa? Sí. ¿Y en 2019…?». Aquí se devuelven a
+# quien responde. Medido sobre una vista real corregida a mano, es la única regla que
+# acierta de forma fiable. Mover cambios de turno que caen a mitad de frase se probó y se
+# descartó: por el texto no se distingue un corte mal puesto de una interrupción real.
+
+RESPUESTAS_BREVES = {
+    "sí", "si", "no", "vale", "correcto", "exacto", "exactamente", "claro", "efectivamente",
+    "nunca", "tampoco", "cierto", "afirmativo", "negativo", "desconozco",
+}
+
+
+def cierra_frase(texto: str) -> bool:
+    return texto.rstrip("»\"')").endswith((".", "?", "!", "…"))
+
+
+def abre_frase(texto: str) -> bool:
+    return texto.startswith(("¿", "¡"))
+
+
+def _limpia(texto: str) -> str:
+    return texto.strip("¿¡?!.,;:«»\"'()…").lower()
+
+
+def separar_respuestas(palabras: list[Palabra]) -> int:
+    """Devuelve a quien responde los «Sí.» y «No.» que siguen a una pregunta en el mismo párrafo.
+
+    Quien responde es el siguiente hablante distinto o, si no lo hay, el anterior.
+    Devuelve cuántas palabras cambian de hablante.
+    """
+    tramos, inicio = [], 0
+    for i in range(1, len(palabras) + 1):
+        if i == len(palabras) or palabras[i].hablante != palabras[inicio].hablante:
+            tramos.append((inicio, i))
+            inicio = i
+    cambiadas = 0
+    for k, (t0, t1) in enumerate(tramos):
+        hablante = palabras[t0].hablante
+        otro = palabras[tramos[k + 1][0]].hablante if k + 1 < len(tramos) else None
+        if otro is None and k > 0:
+            otro = palabras[tramos[k - 1][0]].hablante
+        if hablante is None or otro is None:
+            continue
+        i = t0 + 1
+        while i < t1:
+            if not palabras[i - 1].texto.endswith("?") or abre_frase(palabras[i].texto):
+                i += 1
+                continue
+            fin = i
+            while fin < t1 and fin - i < 3:
+                fin += 1
+                if cierra_frase(palabras[fin - 1].texto) or (fin < t1 and abre_frase(palabras[fin].texto)):
+                    break
+            frase = palabras[i:fin]
+            completa = cierra_frase(frase[-1].texto) or fin == t1 or abre_frase(palabras[fin].texto)
+            if (completa and not frase[-1].texto.endswith("?")
+                    and all(_limpia(p.texto) in RESPUESTAS_BREVES for p in frase)):
+                for p in frase:
+                    p.hablante = otro
+                cambiadas += len(frase)
+            i = fin
+    return cambiadas

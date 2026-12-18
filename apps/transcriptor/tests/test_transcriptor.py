@@ -16,7 +16,7 @@ from docx import Document
 
 from transcriptor import cli
 from transcriptor.audio import ErrorAudio, extraer, ruta_ffmpeg
-from transcriptor.modelo import Palabra, Transcripcion, agrupar, corregir_tramo, reloj, segundos
+from transcriptor.modelo import Palabra, Transcripcion, agrupar, corregir_tramo, reloj, segundos, separar_respuestas
 from transcriptor.motores import deepgram, local
 from transcriptor.salida import subtitulos
 
@@ -201,6 +201,16 @@ class Pruebas(unittest.TestCase):
         palabras = [Palabra("a", 0, 1, 1), Palabra("b", 1, 2, 2), Palabra("c", 2, 3, 3), Palabra("d", 3, 4, 2)]
         self.assertEqual(corregir_tramo(palabras, 0, 4, 2), {1: 1, 3: 1})
         self.assertEqual([p.hablante for p in palabras], [2, 2, 2, 2])
+
+    def test_respuestas_breves_vuelven_a_quien_responde(self):
+        texto = ("¿Es usted alcaldesa? Sí. ¿Sí? Y en 2019, ¿pidió la subvención? No, nunca. ¿Seguro? "
+                 "No lo sé. ¿De qué la conoce? Del pueblo.")
+        palabras = [Palabra(t, n, n + 0.5, 1) for n, t in enumerate(texto.split())]
+        palabras.append(Palabra("Era", 99, 99.5, 2))  # quien responde habla después
+        self.assertEqual(separar_respuestas(palabras), 3)
+        movidas = [p.texto for p in palabras if p.hablante == 2]
+        # «¿Sí?» es una pregunta y «No lo sé.» no es breve: se quedan. «Del pueblo.» tampoco se toca.
+        self.assertEqual(movidas, ["Sí.", "No,", "nunca.", "Era"])
 
     def test_nombres_mal_escritos(self):
         with self.assertRaises(ValueError):

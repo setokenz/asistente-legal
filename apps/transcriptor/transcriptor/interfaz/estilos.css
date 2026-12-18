@@ -107,6 +107,11 @@ textarea { resize: vertical; }
 .menu p { padding: .35rem .9rem; font-size: .85rem; color: var(--grafito); }
 .menu button { display: flex; align-items: center; gap: .5rem; width: 100%; text-align: left; font: inherit; background: none; border: 0; padding: .45rem .9rem; cursor: pointer; }
 .menu button:hover, .menu button:focus-visible { background: var(--petroleo-claro); outline: none; }
+.alcances { display: flex; gap: .25rem; padding: .3rem .9rem; }
+.menu .alcance { width: auto; flex: 1; justify-content: center; padding: .3rem .4rem; font-size: .85rem; border: 1px solid var(--linea); }
+.menu .alcance--activo { background: var(--petroleo); border-color: var(--petroleo); color: #fff; }
+.menu .alcance--activo:hover, .menu .alcance--activo:focus-visible { background: var(--petroleo-oscuro); }
+.menu .fragmento { font-family: var(--lectura); font-size: .95rem; color: var(--tinta); padding-bottom: 0; }
 .menu hr { border: 0; border-top: 1px solid var(--linea); margin: .3rem 0; }
 
 dialog { border: 1px solid var(--linea); padding: 1.5rem; max-width: 28rem; width: calc(100% - 2rem); }

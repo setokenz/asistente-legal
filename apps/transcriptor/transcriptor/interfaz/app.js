@@ -339,27 +339,55 @@ function escuchar(segundo) {
   audio.play().catch(() => avisar("No se puede reproducir el sonido en este navegador.", true));
 }
 
-// Menú de palabra: «a partir de aquí habla…»
+// Menú de palabra: de quién es esta frase, o desde / hasta esta palabra.
 const menu = $("#menu");
+const cierraFrase = (t) => /[.?!…]["'»)]*$/.test(t);
+const abreFrase = (t) => /^[¿¡]/.test(t);
+let alcance = "frase";
+
+function tramoDe(it, i, tipo) {
+  const primero = it.desde, ultimo = it.desde + it.palabras.length - 1;
+  const texto = (n) => it.palabras[n - it.desde][0];
+  if (tipo === "desde") return [i, ultimo];
+  if (tipo === "hasta") return [primero, i];
+  let a = i, b = i;
+  while (a > primero && !cierraFrase(texto(a - 1)) && !abreFrase(texto(a))) a--;
+  while (b < ultimo && !cierraFrase(texto(b)) && !abreFrase(texto(b + 1))) b++;
+  return [a, b];
+}
+
+function pintarMenu() {
+  const it = estado.vista.intervenciones[Number(menu.dataset.k)];
+  const i = Number(menu.dataset.i);
+  const [a, b] = tramoDe(it, i, alcance);
+  menu.dataset.desde = a;
+  menu.dataset.hasta = b;
+  const fragmento = it.palabras.slice(a - it.desde, b - it.desde + 1).map((p) => p[0]).join(" ");
+  const corto = fragmento.length > 90 ? fragmento.slice(0, 40) + " … " + fragmento.slice(-40) : fragmento;
+  const palabra = it.palabras[i - it.desde][0];
+  const otros = estado.vista.hablantes.filter((h) => h.n !== it.h);
+  const opcion = (valor, texto) =>
+    `<button type="button" class="alcance${alcance === valor ? " alcance--activo" : ""}" data-alcance="${valor}"
+       aria-pressed="${alcance === valor}">${texto}</button>`;
+  menu.innerHTML = `
+    <button type="button" data-oir="${it.palabras[i - it.desde][2]}">▶ Escuchar desde «${escapar(palabra)}»</button>
+    <hr>
+    <div class="alcances" role="group" aria-label="Qué cambiar">
+      ${opcion("frase", "Esta frase")}${opcion("desde", "Desde aquí")}${opcion("hasta", "Hasta aquí")}
+    </div>
+    <p class="fragmento">«${escapar(corto)}»</p>
+    <p>lo dice:</p>
+    ${otros.map((h) => `<button type="button" data-asignar="${h.n}">
+        <span class="chip" style="--color:${color(h.n)}"></span>${escapar(h.nombre)}</button>`).join("")}
+    <button type="button" data-asignar="nuevo"><span class="chip" style="--color:#9AA0A2"></span>Otra persona</button>`;
+}
+
 $("#texto").addEventListener("click", (e) => {
   const palabra = e.target.closest("span[data-i]");
   if (!palabra) return;
-  const i = Number(palabra.dataset.i);
-  const k = Number(palabra.closest(".turno").dataset.k);
-  const it = estado.vista.intervenciones[k];
-  const fin = it.desde + it.palabras.length - 1;
-  const inicioPalabra = it.palabras[i - it.desde][2];
-  const otros = estado.vista.hablantes.filter((h) => h.n !== it.h);
-  menu.innerHTML = `
-    <button type="button" data-oir="${inicioPalabra}">▶ Escuchar desde «${escapar(palabra.textContent)}»</button>
-    <hr>
-    <p>Desde «${escapar(palabra.textContent)}» hasta el final de este párrafo habla:</p>
-    ${otros.map((h) => `<button type="button" data-asignar="${h.n}">
-        <span class="chip" style="--color:${color(h.n)}"></span>${escapar(h.nombre)}</button>`).join("")}
-    <button type="button" data-asignar="nuevo"><span class="chip" style="--color:#9AA0A2"></span>Otra persona</button>
-    ${i > it.desde ? "" : `<hr><p>Para cambiar el párrafo entero usa el desplegable de arriba.</p>`}`;
-  menu.dataset.desde = i;
-  menu.dataset.hasta = fin;
+  menu.dataset.i = palabra.dataset.i;
+  menu.dataset.k = palabra.closest(".turno").dataset.k;
+  pintarMenu();
   const caja = palabra.getBoundingClientRect();
   menu.hidden = false;
   const ancho = menu.offsetWidth;
@@ -367,11 +395,19 @@ $("#texto").addEventListener("click", (e) => {
   const cabeAbajo = caja.bottom + 4 + menu.offsetHeight <= window.innerHeight;
   const arriba = caja.top - 4 - menu.offsetHeight;
   menu.style.top = window.scrollY + (cabeAbajo || arriba < 0 ? caja.bottom + 4 : arriba) + "px";
-  menu.querySelector("button").focus();
+  menu.querySelector(".alcance--activo").focus();
   e.stopPropagation();
 });
 
 menu.addEventListener("click", (e) => {
+  const cambio = e.target.closest("[data-alcance]");
+  if (cambio) {
+    alcance = cambio.dataset.alcance;
+    pintarMenu();
+    menu.querySelector(".alcance--activo").focus();
+    e.stopPropagation();
+    return;
+  }
   const oir = e.target.closest("[data-oir]");
   const asignar = e.target.closest("[data-asignar]");
   if (oir) escuchar(Number(oir.dataset.oir));

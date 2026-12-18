@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Callable
 
-from .modelo import Transcripcion
+from .modelo import Transcripcion, separar_respuestas
 
 CARPETA_PROGRAMA = Path(__file__).resolve().parent.parent
 NOMBRE_CLAVE = "DEEPGRAM_API_KEY"
@@ -97,4 +97,7 @@ def transcribir_audio(
         )
     if not palabras:
         raise ValueError("No se ha reconocido ninguna palabra. Comprueba que el vídeo tiene sonido.")
+    movidas = separar_respuestas(palabras)
+    if movidas:
+        aviso(f"{movidas} respuestas breves («Sí.», «No.») devueltas a quien responde.")
     return Transcripcion(origen, motor, modelo, idioma, duracion, palabras)
