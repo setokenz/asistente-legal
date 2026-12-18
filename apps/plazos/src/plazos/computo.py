@@ -205,7 +205,8 @@ def calcular(fecha_notificacion: date, cantidad: int, unidad: str, ctx: Contexto
         "vencimiento": texto(vencimiento),
         "vencimiento_iso": vencimiento.isoformat(),
         "ambito": reg.ambito,
-        "plazo": f"{cantidad} {'días' if unidad == 'dias' else 'meses' if unidad == 'meses' else 'años'}"
+        "plazo": f"{cantidad} " + {"dias": ("día", "días"), "meses": ("mes", "meses"),
+                                   "anios": ("año", "años")}[unidad][cantidad != 1]
                  + (" naturales" if dias_naturales and unidad == "dias" else ""),
         "fecha_notificacion": texto(fecha_notificacion),
     }

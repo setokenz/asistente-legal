@@ -110,8 +110,9 @@ def interpretar(datos: dict, ine: str, anio: int, propias: list[Festivo] | None 
         cal.avisos.append(f"Faltan las fiestas locales de {anio} de este municipio (aún no publicadas o no "
                           "incorporadas): el resultado puede variar. Compruébalas en el boletín oficial.")
     elif n_locales != 2:
-        cal.avisos.append(f"Constan {n_locales} fiestas locales en {anio} para este municipio en lugar de las "
-                          "dos habituales; revísalas.")
+        consta = "Consta una fiesta local" if n_locales == 1 else f"Constan {n_locales} fiestas locales"
+        cal.avisos.append(f"{consta} en {anio} para este municipio en lugar de las dos habituales; "
+                          "revísalas en el boletín oficial.")
     return cal
 
 
