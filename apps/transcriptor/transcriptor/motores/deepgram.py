@@ -8,6 +8,7 @@ está activado. Deepgram advierte de que la exclusión puede encarecer el minuto
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
@@ -63,7 +64,7 @@ def transcribir(
                 datos = json.load(respuesta)
         except urllib.error.HTTPError as error:
             raise ErrorDeepgram(_explicar(error)) from error
-        except (urllib.error.URLError, TimeoutError) as error:
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as error:
             raise ErrorDeepgram(f"No se ha podido conectar con Deepgram ({urllib.parse.urlsplit(url).hostname}): {error}") from error
     palabras = interpretar(datos)
     duracion = float(datos.get("metadata", {}).get("duration") or (palabras[-1].fin if palabras else 0))

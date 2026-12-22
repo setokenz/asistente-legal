@@ -64,6 +64,10 @@ button { font: inherit; letter-spacing: inherit; }
 .boton-texto { border: 0; background: none; color: var(--acento); padding: 7px 10px; border-radius: var(--radio-peque); }
 .boton-texto:hover:not(:disabled) { background: var(--acento-suave); }
 .boton-texto--volver::before { content: "‹"; font-size: 22px; line-height: 0; margin-right: 4px; position: relative; top: 2px; }
+.boton--peligro { background: var(--rojo); }
+.boton--peligro:hover:not(:disabled) { background: #A33125; }
+.boton-texto--peligro { color: var(--rojo); }
+.boton-texto--peligro:hover:not(:disabled) { background: rgba(192, 57, 43, 0.1); }
 button:disabled { opacity: 0.35; cursor: default; }
 
 /* Grupos (tarjetas con filas) */
@@ -75,7 +79,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 .fila--cabecera h2 { font-size: 17px; font-weight: 600; }
 .fila__etiqueta { display: flex; flex-direction: column; gap: 2px; font-weight: 500; }
 .fila__etiqueta .secundario { display: inline; }
-input[type=text], input[type=number], input[type=password], select, textarea {
+input[type=text], input[type=search], input[type=number], input[type=password], select, textarea {
   font: inherit; color: inherit; background: var(--fondo); border: 1px solid transparent; border-radius: var(--radio-peque);
   padding: 7px 10px; transition: border-color 160ms ease, background-color 160ms ease;
 }
@@ -230,6 +234,8 @@ body.con-reproductor .mensaje { bottom: 88px; }
 .panel__cabecera { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--separador); background: rgba(250, 250, 252, 0.9); }
 .panel__cabecera h2 { font-size: 17px; font-weight: 600; }
 .panel__cuerpo { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+/* Sin esto las listas se encogen para caber y las últimas propuestas no se pueden ver. */
+.panel__cuerpo > * { flex: none; }
 .panel__cuerpo h3 { font-size: 13px; font-weight: 600; color: var(--secundario); text-transform: uppercase; letter-spacing: 0.02em; margin: 4px 4px 0; }
 .panel__pie { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-top: 1px solid var(--separador); background: rgba(250, 250, 252, 0.9); }
 .propuesta-fila { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 10px 14px; cursor: pointer; }

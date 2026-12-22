@@ -137,7 +137,8 @@
   </div>
   <div class="panel__cuerpo" id="panel-cuerpo"></div>
   <div class="panel__pie" id="panel-pie" hidden>
-    <button type="button" class="boton-texto" id="panel-todas">Marcar todas</button>
+    <button type="button" class="boton-texto" id="panel-todas">Desmarcar todas</button>
+    <button type="button" class="boton-texto boton-texto--peligro" id="panel-descartar" title="Quita todas las propuestas sin cambiar nada. Podrás pedir otra revisión.">Descartar</button>
     <button type="button" class="boton" id="panel-aplicar">Aplicar</button>
   </div>
 </aside>
@@ -168,10 +169,22 @@
   <form method="dialog">
     <h2>Revisión con IA</h2>
     <p>Claude leerá la transcripción como un abogado: usará los turnos que da la presidencia, quién pregunta y quién responde, para proponer quién es cada voz y qué frases están mal atribuidas.</p>
-    <p class="aviso aviso--suave">Se enviará a Anthropic el <strong>texto</strong> de la transcripción (no el audio). Valora antes el tratamiento de datos personales y el secreto profesional. Nada se cambia hasta que aceptes cada propuesta.</p>
+    <p class="aviso aviso--suave">Se enviará a Anthropic el <strong>texto</strong> de la transcripción (no el audio). Valora antes el tratamiento de datos personales y el secreto profesional. Los nombres de las voces que no hayas nombrado se ponen solos; ninguna frase cambia de persona hasta que lo aceptes.</p>
     <div class="dialogo__botones">
       <button type="button" class="boton-texto" id="cancelar-envio">Cancelar</button>
       <button type="submit" class="boton" id="confirmar-envio" value="si">Enviar y revisar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dialogo-eliminar">
+  <form method="dialog">
+    <h2>Eliminar transcripción</h2>
+    <p>Se borrarán de este ordenador el sonido, la transcripción con tus correcciones y los documentos de <strong id="eliminar-nombre"></strong>. No se puede deshacer.</p>
+    <p class="secundario">Tu vídeo original no se toca. Los Word que hayas descargado o copiado a otra carpeta tampoco.</p>
+    <div class="dialogo__botones">
+      <button type="button" class="boton-texto" id="cancelar-eliminar">Cancelar</button>
+      <button type="submit" class="boton boton--peligro" id="confirmar-eliminar" value="si">Eliminar</button>
     </div>
   </form>
 </dialog>

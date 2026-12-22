@@ -29,7 +29,7 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 > [!IMPORTANT]
 > With the `deepgram` engine the recording is sent to a third party, a US company even when processing happens in the EU. A hearing contains personal data of the parties and witnesses: decide whether you may do that, and under what safeguards, before you do. The `local` engine avoids the issue.
 
-<a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.1.0/Transcriptor.zip"><strong>Download Transcriptor 0.1.0</strong></a> (only this app, about 50 KB)
+<a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.2.0/Transcriptor.zip"><strong>Download Transcriptor 0.2.0</strong></a> (only this app, about 50 KB)
 
 ### Use on Windows
 
@@ -43,11 +43,11 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
    - If a paragraph belongs to someone else, change it in its drop-down.
    - If someone else starts talking in the middle of a paragraph, click the word where they start.
    - ▶ next to each paragraph plays the recording from that point.
-   - «Revisión con IA» asks Claude for proposals; listen to each with ▶ and untick the ones you disagree with.
+   - «Revisión con IA» asks Claude for proposals; listen to each with ▶ and untick the ones you disagree with, or discard them all. A sentence you have already corrected yourself is never changed.
    - «Deshacer» undoes the last change.
 7. Click «Descargar Word».
 
-Everything is saved in `Documents\Transcripciones`, one folder per recording, with its sound (for listening while correcting) and its documents. The copy of the video is not kept.
+Everything is saved in `Documents\Transcripciones`, one folder per recording, with its sound (for listening while correcting) and its documents. The copy of the video is deleted as soon as its sound is extracted. If the app is closed halfway, the job shows up again in the list, ready to retry. «Eliminar» deletes a recording's sound, transcript and documents from the computer; your original video is never touched.
 
 The app runs on your own computer and only listens to it: it is not reachable from other computers.
 

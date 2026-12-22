@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.parse
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from test_transcriptor import ServidorFalso, HTTPServer
 
 from transcriptor import web
 from transcriptor.audio import ruta_ffmpeg
-from transcriptor.modelo import Transcripcion
+from transcriptor.modelo import Palabra, Transcripcion
 
 
 class PruebasInterfaz(unittest.TestCase):
@@ -87,7 +88,13 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertEqual(estado, 200)
         self.assertIn(self.token.encode(), pagina)
         self.assertIn("default-src 'self'", r.getheader("Content-Security-Policy"))
-        self.assertEqual(self.pedir("GET", "/../web.py", token=False)[0], 404)
+        # Sin código solo salen los tres archivos de la pantalla, con su tipo fijo.
+        for ruta in ("/../web.py", "/..%2Fweb.py", "/..%5Cweb.py", "/%2Fetc%2Fpasswd", "/C:%5CWindows%5Cwin.ini"):
+            self.assertEqual(self.pedir("GET", ruta, token=False)[0], 404, ruta)
+        import mimetypes
+        mimetypes.add_type("text/plain", ".js")  # como en algunos Windows
+        self.addCleanup(mimetypes.init)
+        self.assertIn("text/javascript", self.pedir("GET", "/app.js", token=False)[2].getheader("Content-Type"))
 
     def test_2_sin_clave_da_error_y_se_puede_reintentar(self):
         _, e = self.json("GET", "/api/estado")
@@ -144,16 +151,18 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertEqual((estado, datos, r.getheader("Content-Type")), (206, b"fLaC", "audio/flac"))
         self.assertEqual(self.pedir("GET", f"/api/audio/{t['id']}?t=malo", token=False)[0], 403)
 
-        self.assertEqual(self.json("POST", f"/api/documentos/{t['id']}")[0], 200)
-        estado, datos, r = self.pedir("GET", f"/api/archivo/{t['id']}/docx?t={self.token}", token=False)
-        self.assertEqual(estado, 200)
-        self.assertEqual(datos[:2], b"PK")
+        ruta = f"/api/archivo/{t['id']}/"
+        estado, d = self.json("POST", f"/api/documentos/{t['id']}", {})
+        self.assertEqual((estado, d["docx"]), (200, "vista oral.transcripcion.docx"))
+        estado, datos, r = self.pedir("GET", ruta + urllib.parse.quote(d["docx"]) + f"?t={self.token}", token=False)
+        self.assertEqual((estado, datos[:2]), (200, b"PK"))
         self.assertIn("attachment", r.getheader("Content-Disposition"))
-        self.assertEqual(self.pedir("GET", f"/api/archivo/{t['id']}/json?t={self.token}", token=False)[0], 404)
+        for ajeno in ("vista%20oral.transcripcion.json", "audio.flac", "..%2F..%2Fconfig%2F.env"):
+            self.assertEqual(self.pedir("GET", ruta + ajeno + f"?t={self.token}", token=False)[0], 404, ajeno)
         # Word solo con las intervenciones de una persona (el filtro de la pantalla).
-        estado, datos, r = self.pedir("GET", f"/api/archivo/{t['id']}/docx?t={self.token}&h=3", token=False)
-        self.assertEqual(estado, 200)
-        self.assertIn("Hablante_3", r.getheader("Content-Disposition"))
+        _, d = self.json("POST", f"/api/documentos/{t['id']}", {"hablantes": [3]})
+        self.assertIn("Hablante_3", d["docx"])
+        estado, datos, r = self.pedir("GET", ruta + urllib.parse.quote(d["docx"]) + f"?t={self.token}", token=False)
         import io
         from docx import Document
         textos = [p.text for p in Document(io.BytesIO(datos)).paragraphs]
@@ -217,6 +226,9 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertEqual([(h["n"], h["nombre"]) for h in v["hablantes"]], [(1, "Magistrada"), (3, "Letrado")])
         self.assertEqual(self.json("GET", ruta)[1]["cambios"], [])
         _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "deshacer"})
+        self.assertEqual(len(self.json("GET", ruta)[1]["cambios"]), 1)  # al deshacer, vuelve la propuesta
+        self.assertEqual(self.json("POST", f"/api/descartar/{t['id']}")[0], 200)
+        self.assertEqual(self.json("GET", ruta)[1]["cambios"], [])
         _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "deshacer"})
         self.assertEqual([(h["n"], h["nombre"]) for h in v["hablantes"]], [(1, "Hablante 1"), (2, "Hablante 2")])
 
@@ -243,6 +255,200 @@ class PruebasInterfaz(unittest.TestCase):
         self.subir_y_esperar()
         otro = web.Servicio(self.raiz / "trabajo")
         self.assertTrue(any(t.estado == "lista" for t in otro.trabajos.values()))
+
+
+class PruebasGuardado(unittest.TestCase):
+    """Que no se pierdan correcciones ni queden restos de un juicio en el disco."""
+
+    def setUp(self):
+        self.raiz = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.raiz, True)
+
+    def servicio(self):
+        return web.Servicio(self.raiz)
+
+    def crear(self, identificador="vista", **mas):
+        palabras = [Palabra(p, i, i + 0.5, h) for i, (p, h) in enumerate(
+            [("¿Conoce", 1), ("la", 1), ("obra?", 1), ("Sí.", 2), ("Muy", 1), ("bien.", 1)])]
+        carpeta = self.raiz / identificador
+        carpeta.mkdir()
+        t = Transcripcion(f"{identificador}.mkv", "deepgram", "m", "es", 6, palabras, **mas)
+        t.guardar(carpeta / f"{identificador}.transcripcion.json")
+        return carpeta
+
+    def test_corregir_mientras_se_genera_el_word(self):
+        self.crear()
+        s = self.servicio()
+        t = s.trabajo("vista")
+        generando, seguir = threading.Event(), threading.Event()
+        original = web.escribir_documentos
+
+        def lento(*a):
+            generando.set()
+            seguir.wait(5)
+            return original(*a)
+
+        with mock.patch.object(web, "escribir_documentos", lento):
+            hilo = threading.Thread(target=s.documentos, args=(t,))
+            hilo.start()
+            generando.wait(5)
+            s.editar(t, {"op": "nombre", "hablante": 1, "nombre": "Magistrada"})
+            seguir.set()
+            hilo.join()
+        self.assertEqual(Transcripcion.cargar(t.json).nombre(1), "Magistrada")
+
+    def test_un_corte_al_guardar_conserva_lo_anterior(self):
+        self.crear()
+        s = self.servicio()
+        t = s.trabajo("vista")
+        antes = t.json.read_text(encoding="utf-8")
+        with mock.patch("transcriptor.modelo.os.replace", side_effect=OSError("corte")), self.assertRaises(OSError):
+            s.editar(t, {"op": "nombre", "hablante": 1, "nombre": "X"})
+        self.assertEqual(t.json.read_text(encoding="utf-8"), antes)
+        self.assertEqual(t.historial, [])
+
+    def test_una_transcripcion_danada_se_ve_en_la_lista(self):
+        carpeta = self.crear()
+        (carpeta / "vista.transcripcion.json").write_text('{"origen": "vis', encoding="utf-8")
+        t = self.servicio().trabajo("vista")
+        self.assertEqual((t.estado, t.reintentable), ("error", False))
+        self.assertIn("dañado", t.mensaje)
+
+    def test_una_persona_nueva_no_hereda_el_nombre_de_otra(self):
+        self.crear()
+        s = self.servicio()
+        t = s.trabajo("vista")
+        n = max(h["n"] for h in s.editar(t, {"op": "asignar", "desde": 0, "hasta": 0, "hablante": "nuevo"})["hablantes"])
+        s.editar(t, {"op": "nombre", "hablante": n, "nombre": "Perito Sr. A"})
+        s.editar(t, {"op": "asignar", "desde": 0, "hasta": 0, "hablante": 1})
+        s.editar(t, {"op": "nombre", "hablante": n, "nombre": ""})  # ni aunque se borre el nombre
+        v = s.editar(t, {"op": "asignar", "desde": 4, "hasta": 4, "hablante": "nuevo"})
+        self.assertEqual(v["hablantes"][-1], {"n": n + 1, "nombre": f"Hablante {n + 1}", "propio": False, "palabras": 1})
+
+    def test_una_orden_incorrecta_no_deja_nada_que_deshacer(self):
+        self.crear()
+        s = self.servicio()
+        t = s.trabajo("vista")
+        for orden in ({"op": "asignar", "desde": 0, "hasta": 99, "hablante": 1}, {"op": "revision"}, {"op": "x"}):
+            with self.assertRaises(ValueError):
+                s.editar(t, orden)
+        self.assertEqual(t.historial, [])
+
+    def test_tu_correccion_manda_sobre_la_propuesta(self):
+        self.crear()
+        s = self.servicio()
+        t = s.trabajo("vista")
+        propuesta = {"modelo": "m", "existentes": [1, 2], "nombres": [{"hablante": 3, "nombre": "Perito", "estado": "nuevo"}],
+                     "cambios": [{"id": 1, "desde": 3, "hasta": 3, "de": 2, "a": 1},
+                                 {"id": 2, "desde": 4, "hasta": 5, "de": 1, "a": 3}]}
+        s._guardar_propuesta(t, propuesta)
+        # Mientras, pones la frase 3 a otra persona, que recibe el número 3 (el que usaba la propuesta).
+        s.editar(t, {"op": "asignar", "desde": 3, "hasta": 3, "hablante": "nuevo"})
+        s.editar(t, {"op": "nombre", "hablante": 3, "nombre": "Testigo"})
+        s.editar(t, {"op": "revision", "cambios": [1, 2]})
+        tr = Transcripcion.cargar(t.json)
+        self.assertEqual([tr.nombre(p.hablante) for p in tr.palabras[3:]], ["Testigo", "Perito", "Perito"])
+
+    def test_seguir_corrigiendo_mientras_revisa_claude(self):
+        self.crear()
+        s = self.servicio()
+        t = s.trabajo("vista")
+
+        def tarda(tr, clave):
+            s.editar(t, {"op": "nombre", "hablante": 1, "nombre": "Presidenta"})
+            with self.assertRaisesRegex(ValueError, "ya está revisando"):
+                s.revisar(t)
+            with self.assertRaisesRegex(ValueError, "Espera a que termine"):
+                s.eliminar(t)
+            return {"modelo": "m", "existentes": [1, 2], "cambios": [],
+                    "nombres": [{"hablante": 1, "nombre": "Magistrada", "motivo": ""}]}
+
+        with mock.patch.dict(os.environ, ANTHROPIC_API_KEY="x"), mock.patch.object(web, "revisar", tarda):
+            s.revisar(t)
+        self.assertEqual(Transcripcion.cargar(t.json).nombre(1), "Presidenta")
+        self.assertFalse(t.revisando)
+
+    def test_trabajos_interrumpidos_al_cerrar_el_programa(self):
+        def carpeta(nombre, *archivos, ficha=True):
+            c = self.raiz / nombre
+            c.mkdir()
+            for a in archivos:
+                (c / a).write_bytes(b"x")
+            if ficha:
+                (c / "trabajo.json").write_text(json.dumps(
+                    {"nombre": f"{nombre}.mkv", "base": f"{nombre}.transcripcion", "opciones": {"servidor": "eu"}}))
+        carpeta("a_medio_subir", "subida.parcial")
+        carpeta("a_medio_extraer", "original.mkv", "audio.parcial.flac")
+        carpeta("a_medio_transcribir", "audio.flac")
+        carpeta("version_vieja", "original.mkv", ficha=False)
+        carpeta("cosas_mias", "notas.txt", ficha=False)
+        trabajos = self.servicio().trabajos
+        self.assertEqual({k: t.reintentable for k, t in trabajos.items()},
+                         {"a_medio_extraer": True, "a_medio_transcribir": True, "version_vieja": False})
+        self.assertEqual(trabajos["a_medio_extraer"].nombre, "a_medio_extraer.mkv")
+        self.assertFalse((self.raiz / "a_medio_subir").exists())
+        self.assertTrue((self.raiz / "cosas_mias" / "notas.txt").exists())
+
+    def test_eliminar_borra_lo_del_programa_y_respeta_lo_tuyo(self):
+        for nombre in ("vista", "otra"):
+            c = self.crear(nombre)
+            for a in ("audio.flac", "revision.json", f"{nombre}.transcripcion.docx", f"{nombre}.transcripcion.Fiscal.docx"):
+                (c / a).write_bytes(b"x")
+        (self.raiz / "otra" / "mis notas.docx").write_bytes(b"x")
+        s = self.servicio()
+        self.assertFalse(s.eliminar(s.trabajo("vista")))
+        self.assertFalse((self.raiz / "vista").exists())
+        self.assertTrue(s.eliminar(s.trabajo("otra")))
+        self.assertEqual([a.name for a in (self.raiz / "otra").iterdir()], ["mis notas.docx"])
+        self.assertEqual(s.trabajos, {})
+
+    def test_fecha_de_transcripcion_y_word_abierto(self):
+        from docx import Document
+        carpeta = self.crear(fecha="2026-03-05")
+        s = self.servicio()
+        t = s.trabajo("vista")
+        texto = "\n".join(p.text for p in Document(str(s.documentos(t))).paragraphs)
+        self.assertIn("Fecha de la transcripción: 05/03/2026", texto)
+        # En Windows, un Word abierto no se puede sobrescribir: se guarda otro al lado.
+        guardar = type(Document()).save
+
+        def bloqueado(doc, ruta):
+            if ruta.endswith("transcripcion.docx"):
+                raise PermissionError(13, "abierto")
+            guardar(doc, ruta)
+
+        with mock.patch.object(type(Document()), "save", bloqueado):
+            self.assertEqual(s.documentos(t).name, "vista.transcripcion (2).docx")
+        # Las de la versión anterior no guardaban la fecha: vale la del sonido extraído.
+        datos = json.loads(t.json.read_text(encoding="utf-8"))
+        del datos["fecha"]
+        t.json.write_text(json.dumps(datos), encoding="utf-8")
+        (carpeta / "audio.flac").write_bytes(b"x")
+        os.utime(carpeta / "audio.flac", (1767600000, 1767600000))
+        self.assertEqual(Transcripcion.cargar(t.json).fecha, "2026-01-05")
+
+    def test_nombres_largos_caben_en_windows(self):
+        s = self.servicio()
+        largo = "1 SECCION Nº 3 DE LA AUD. PROV. DE VALENCIA_0000000_2023_VIDEO_01 " + "x" * 120 + ".mkv"
+        t = s.nuevo(largo, {})
+        self.assertEqual(t.nombre, largo)  # en pantalla y en el Word sale entero
+        self.crear("larga", nombres={"1": "Letrada de la defensa " * 5, "2": "Fiscal " * 12})
+        s = self.servicio()
+        t2 = s.trabajo("larga")
+        t2.base = "y" * 80 + ".transcripcion"
+        os.rename(self.raiz / "larga" / "larga.transcripcion.json", t2.json)
+        with mock.patch.object(web, "MAX_RUTA", len(str(t2.carpeta.resolve() / t2.base)) + 40):
+            self.assertLessEqual(len(str(s.documentos(t2, {1, 2}).resolve())), web.MAX_RUTA)
+        self.assertLess(len(t.id) + len(t.base), 160)
+
+    def test_solo_una_ventana_a_la_vez(self):
+        primera = web.ocupar(self.raiz)
+        self.assertIsNotNone(primera)
+        self.assertIsNone(web.ocupar(self.raiz))
+        primera.close()
+        segunda = web.ocupar(self.raiz)
+        self.assertIsNotNone(segunda)
+        segunda.close()
 
 
 if __name__ == "__main__":

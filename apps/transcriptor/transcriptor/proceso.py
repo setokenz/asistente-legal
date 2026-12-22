@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import os
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
-from .modelo import Transcripcion, ajustar_turnos
+from .modelo import Transcripcion, ajustar_turnos, escribir_atomico
 
 CARPETA_PROGRAMA = Path(__file__).resolve().parent.parent
 NOMBRE_CLAVE = "DEEPGRAM_API_KEY"
@@ -47,7 +48,7 @@ def guardar_clave(valor: str, nombre: str = NOMBRE_CLAVE) -> Path:
     archivo.parent.mkdir(parents=True, exist_ok=True)
     lineas = archivo.read_text(encoding="utf-8").splitlines() if archivo.exists() else []
     lineas = [l for l in lineas if l.partition("=")[0].strip() != nombre] + [f"{nombre}={valor}"]
-    archivo.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+    escribir_atomico(archivo, "\n".join(lineas) + "\n")
     os.environ[nombre] = valor
     return archivo
 
@@ -100,4 +101,4 @@ def transcribir_audio(
     movidas = ajustar_turnos(palabras)
     if movidas:
         aviso(f"Ajuste de turnos: {movidas} palabras atribuidas a otro hablante.")
-    return Transcripcion(origen, motor, modelo, idioma, duracion, palabras)
+    return Transcripcion(origen, motor, modelo, idioma, duracion, palabras, fecha=date.today().isoformat())

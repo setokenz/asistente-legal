@@ -19,13 +19,19 @@ AVISO = (
 
 
 def escribir_todo(t: Transcripcion, carpeta: Path, base: str) -> list[Path]:
+    """Guarda la transcripción y sus documentos."""
     carpeta.mkdir(parents=True, exist_ok=True)
-    rutas = [carpeta / f"{base}.{ext}" for ext in ("docx", "txt", "srt", "json")]
-    escribir_docx(t, rutas[0])
-    rutas[1].write_text(texto_plano(t), encoding="utf-8")
-    rutas[2].write_text(subtitulos(t), encoding="utf-8")
-    t.guardar(rutas[3])
-    return rutas
+    datos = carpeta / f"{base}.json"
+    t.guardar(datos)  # primero: si fallan los documentos, la transcripción ya está a salvo
+    return [*escribir_documentos(t, carpeta, base), datos]
+
+
+def escribir_documentos(t: Transcripcion, carpeta: Path, base: str) -> list[Path]:
+    """Genera Word, texto y subtítulos. No toca el .json, que puede estar corrigiéndose."""
+    texto, srt = carpeta / f"{base}.txt", carpeta / f"{base}.srt"
+    texto.write_text(texto_plano(t), encoding="utf-8")
+    srt.write_text(subtitulos(t), encoding="utf-8")
+    return [escribir_docx(t, carpeta / f"{base}.docx"), texto, srt]
 
 
 def texto_plano(t: Transcripcion) -> str:
@@ -56,8 +62,8 @@ def subtitulos(t: Transcripcion, maximo_palabras: int = 12, maximo_segundos: flo
     return "\n".join(bloques)
 
 
-def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None) -> None:
-    """Escribe el Word. Con `solo`, únicamente las intervenciones de esos hablantes."""
+def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None) -> Path:
+    """Escribe el Word y devuelve su ruta. Con `solo`, únicamente lo que dicen esos hablantes."""
     from docx import Document
     from docx.enum.text import WD_COLOR_INDEX
     from docx.oxml.ns import qn
@@ -83,7 +89,8 @@ def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None) ->
         ("Hablantes detectados", str(len(t.hablantes()))),
         *([("Contenido", "solo las intervenciones de " + ", ".join(t.nombre(h) for h in sorted(solo)))] if solo else []),
         ("Sistema", f"{t.motor} ({t.modelo})"),
-        ("Fecha de la transcripción", date.today().strftime("%d/%m/%Y")),
+        *([("Fecha de la transcripción", date.fromisoformat(t.fecha).strftime("%d/%m/%Y"))] if t.fecha else []),
+        ("Documento generado el", date.today().strftime("%d/%m/%Y")),
     ):
         ficha.add_run(f"{etiqueta}: ").bold = True
         ficha.add_run(f"{valor}\n")
@@ -113,4 +120,11 @@ def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None) ->
             if palabra is not None:
                 dudoso = palabra.dudosa
                 tramo.append(palabra.texto)
-    doc.save(str(ruta))
+    for copia in range(1, 21):
+        destino = ruta if copia == 1 else ruta.with_name(f"{ruta.stem} ({copia}){ruta.suffix}")
+        try:
+            doc.save(str(destino))
+            return destino
+        except PermissionError:  # en Windows, el Word anterior está abierto: se guarda al lado
+            continue
+    raise ValueError(f"No se puede guardar «{ruta.name}». Ciérralo en Word y vuelve a intentarlo.")

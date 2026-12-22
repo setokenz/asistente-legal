@@ -13,7 +13,8 @@ const estado = {
   iniciosTurno: [],    // inicio (s) de cada intervención
   palabraActual: null, // <span> de la palabra que suena
   turnoActual: -1,
-  propuesta: null,     // revisión con IA pendiente
+  propuesta: null,     // última revisión con IA de la transcripción abierta
+  revisando: new Set(), // transcripciones que Claude está leyendo ahora
   filtro: new Set(),   // hablantes que se muestran (vacío = todos)
   coincidencias: [],   // [primera, última] palabra de cada resultado de la búsqueda
   coincidencia: -1,
@@ -198,11 +199,13 @@ function pintarLista() {
   }
   for (const t of ultimoEstado.trabajos) {
     let derecha;
+    const eliminar = `<button type="button" class="boton-texto boton-texto--peligro" data-eliminar="${escapar(t.id)}"
+      aria-label="Eliminar ${escapar(t.nombre)}">Eliminar</button>`;
     if (t.estado === "lista") {
-      derecha = `<button type="button" class="boton boton--peque" data-abrir="${escapar(t.id)}">Abrir</button>`;
+      derecha = `${eliminar}<button type="button" class="boton boton--peque" data-abrir="${escapar(t.id)}">Abrir</button>`;
     } else if (t.estado === "error") {
       derecha = `<span class="lista__estado lista__estado--error">${escapar(t.mensaje)}</span>
-                 <button type="button" class="boton-texto" data-reintentar="${escapar(t.id)}">Reintentar</button>`;
+                 ${t.reintentable ? `<button type="button" class="boton-texto" data-reintentar="${escapar(t.id)}">Reintentar</button>` : ""}${eliminar}`;
     } else {
       derecha = `<span class="lista__estado">${textoEstado(t)}</span>`;
     }
@@ -215,6 +218,8 @@ function pintarLista() {
 $("#lista").addEventListener("click", async (e) => {
   const abrir = e.target.closest("[data-abrir]");
   const reintentar = e.target.closest("[data-reintentar]");
+  const eliminar = e.target.closest("[data-eliminar]");
+  if (eliminar) preguntarEliminar(eliminar.dataset.eliminar);
   if (abrir) abrirEditor(abrir.dataset.abrir);
   if (reintentar) {
     try { await api("reintentar/" + encodeURIComponent(reintentar.dataset.reintentar), { metodo: "POST" }); }
@@ -223,7 +228,30 @@ $("#lista").addEventListener("click", async (e) => {
   }
 });
 
+let porEliminar = null;
+function preguntarEliminar(id) {
+  porEliminar = id;
+  $("#eliminar-nombre").textContent = `«${ultimoEstado.trabajos.find((t) => t.id === id)?.nombre || id}»`;
+  $("#dialogo-eliminar").returnValue = "";
+  $("#dialogo-eliminar").showModal();
+  $("#cancelar-eliminar").focus();
+}
+$("#cancelar-eliminar").addEventListener("click", () => $("#dialogo-eliminar").close());
+$("#dialogo-eliminar").addEventListener("close", async () => {
+  if ($("#dialogo-eliminar").returnValue !== "si") return;
+  try {
+    const r = await api("eliminar/" + encodeURIComponent(porEliminar), { metodo: "POST" });
+    avisar(r.quedan ? `Eliminada. En ${r.carpeta} quedan archivos que no son del Transcriptor.` : "Eliminada.");
+  } catch (error) {
+    avisar(error.message, true);
+  }
+  refrescar();
+});
+
 // --- Editor ------------------------------------------------------------------------------
+
+// Si has cambiado de transcripción mientras llegaba una respuesta, esa respuesta ya no es de aquí.
+const sigueAbierta = (id) => estado.vista?.id === id;
 
 async function abrirEditor(id) {
   try {
@@ -233,6 +261,7 @@ async function abrirEditor(id) {
     return;
   }
   estado.filtro = new Set();
+  estado.propuesta = null;
   $("#word").textContent = "Descargar Word";
   $("#buscar").value = "";
   $("#solo-coincidencias").checked = false;
@@ -242,7 +271,7 @@ async function abrirEditor(id) {
   $("#reproductor").hidden = !estado.vista.audio;
   document.body.classList.toggle("con-reproductor", Boolean(estado.vista.audio));
   document.body.style.paddingBottom = estado.vista.audio ? "72px" : "";
-  audio.src = `/api/audio/${encodeURIComponent(id)}?t=${encodeURIComponent(TOKEN)}`;
+  if (estado.vista.audio) audio.src = `/api/audio/${encodeURIComponent(id)}?t=${encodeURIComponent(TOKEN)}`;
   pintarEditor();
   window.scrollTo(0, 0);
   cargarPropuesta();
@@ -250,6 +279,8 @@ async function abrirEditor(id) {
 
 $("#volver").addEventListener("click", () => {
   audio.pause();
+  audio.removeAttribute("src"); // suelta el archivo: Windows no deja borrar uno que se está leyendo
+  audio.load();
   cerrarPanel();
   $("#editor").hidden = true;
   $("#reproductor").hidden = true;
@@ -411,14 +442,27 @@ function pintarTexto() {
   sincronizar();
 }
 
-async function editar(orden) {
-  const desplazamiento = window.scrollY;
+// Las correcciones se envían de una en una, para que la pantalla acabe siempre con la última.
+let colaEdiciones = Promise.resolve();
+function editar(orden) {
+  const id = estado.vista.id;
+  const turno = colaEdiciones.then(() => enviarEdicion(id, orden));
+  colaEdiciones = turno;
+  return turno;
+}
+
+async function enviarEdicion(id, orden) {
   try {
+    const nueva = await api("transcripcion/" + encodeURIComponent(id), { metodo: "POST", datos: orden });
+    if (!sigueAbierta(id)) return true; // guardada, pero ya estás en otra pantalla
+    const desplazamiento = window.scrollY;
     const antes = estado.vista.hablantes.map((h) => h.n).join();
-    estado.vista = await api("transcripcion/" + encodeURIComponent(estado.vista.id), { metodo: "POST", datos: orden });
+    estado.vista = nueva;
     // Al poner un nombre no se redibujan las casillas, para no quitarte el cursor de la siguiente.
     const mismos = estado.vista.hablantes.map((h) => h.n).join() === antes;
     if (orden.op === "nombre" && mismos) pintarTexto(); else pintarEditor();
+    marcarPendiente();
+    if (!panel.hidden && orden.op !== "revision" && !estado.revisando.has(id)) pintarPanel();
     window.scrollTo(0, desplazamiento);
     return true;
   } catch (error) {
@@ -442,7 +486,10 @@ $("#hablantes-lista").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches("[data-nombre]")) e.target.blur();
 });
 
-$("#deshacer").addEventListener("click", () => editar({ op: "deshacer" }));
+$("#deshacer").addEventListener("click", async () => {
+  // Al deshacer una revisión aplicada vuelven sus propuestas.
+  if (await editar({ op: "deshacer" }) && estado.vista) cargarPropuesta();
+});
 $("#ajustar").addEventListener("click", async () => {
   const firma = () => JSON.stringify(estado.vista.intervenciones.map((it) => [it.h, it.palabras.length]));
   const antes = firma();
@@ -454,11 +501,11 @@ $("#ajustar").addEventListener("click", async () => {
 $("#word").addEventListener("click", async () => {
   const id = estado.vista.id;
   try {
-    await api("documentos/" + encodeURIComponent(id), { metodo: "POST" });
-    const filtro = [...estado.filtro].sort((a, b) => a - b).join(",");
-    window.location.href = `/api/archivo/${encodeURIComponent(id)}/docx?t=${encodeURIComponent(TOKEN)}` +
-      (filtro ? `&h=${filtro}` : "");
-    avisar(filtro ? "Word con las intervenciones filtradas. También está en la carpeta de la transcripción."
+    const filtro = [...estado.filtro];
+    await colaEdiciones; // que el Word lleve también la última corrección
+    const { docx } = await api("documentos/" + encodeURIComponent(id), { metodo: "POST", datos: { hablantes: filtro } });
+    window.location.href = `/api/archivo/${encodeURIComponent(id)}/${encodeURIComponent(docx)}?t=${encodeURIComponent(TOKEN)}`;
+    avisar(filtro.length ? "Word con las intervenciones filtradas. También está en la carpeta de la transcripción."
                   : "Word generado. También está en la carpeta de la transcripción.");
   } catch (error) {
     avisar(error.message, true);
@@ -653,19 +700,56 @@ document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.h
 
 const panel = $("#panel");
 
+// Lo que marcas o desmarcas se recuerda por propuesta, aunque el panel se cierre o se redibuje.
+const marcas = new WeakMap();
+function marcado(tipo, id, porDefecto) {
+  return marcas.get(estado.propuesta)?.get(`${tipo}${id}`) ?? porDefecto;
+}
+function recordarMarca(casilla) {
+  if (!marcas.has(estado.propuesta)) marcas.set(estado.propuesta, new Map());
+  const { cambio, nombreIa } = casilla.dataset;
+  marcas.get(estado.propuesta).set(cambio ? `cambio${cambio}` : `nombre${nombreIa}`, casilla.checked);
+}
+
+// Propuestas que siguen teniendo sentido: si ya has cambiado esa frase, manda tu corrección.
+function cambiosVigentes() {
+  if (!estado.propuesta) return [];
+  const de = [];
+  for (const it of estado.vista.intervenciones) for (let j = 0; j < it.palabras.length; j++) de.push(it.h);
+  return estado.propuesta.cambios.filter((c) => {
+    for (let i = c.desde; i <= c.hasta; i++) if (de[i] !== c.de) return false;
+    return true;
+  });
+}
+
+function nombresPorDecidir() {
+  return (estado.propuesta?.nombres || []).filter((n) => {
+    const h = estado.vista.hablantes.find((x) => x.n === n.hablante);
+    return n.estado !== "nuevo" && h && h.nombre !== n.nombre;
+  });
+}
+
+const hayPendientes = () => cambiosVigentes().length > 0 || nombresPorDecidir().length > 0;
+
+function marcarPendiente() {
+  const hay = hayPendientes();
+  $("#revisar").classList.toggle("pendiente", hay);
+  $("#revisar").title = hay ? "Hay propuestas de la IA sin revisar" : "";
+}
+
 async function cargarPropuesta() {
-  try {
-    const p = await api("revision/" + encodeURIComponent(estado.vista.id));
-    estado.propuesta = p.cambios.length || p.nombres.some((n) => n.estado === "conflicto") ? p : null;
-  } catch (_) {
-    estado.propuesta = null;
-  }
-  $("#revisar").classList.toggle("pendiente", Boolean(estado.propuesta));
-  $("#revisar").title = estado.propuesta ? "Hay propuestas de la IA sin revisar" : "";
+  const id = estado.vista.id;
+  let p = null;
+  try { p = await api("revision/" + encodeURIComponent(id)); } catch (_) { /* sin propuestas */ }
+  if (!sigueAbierta(id)) return;
+  estado.propuesta = p;
+  marcarPendiente();
+  if (!panel.hidden && !estado.revisando.has(id)) pintarPanel();
 }
 
 $("#revisar").addEventListener("click", () => {
-  if (estado.propuesta) { pintarPanel(); return; }
+  if (estado.revisando.has(estado.vista.id)) { pintarEspera(); return; }
+  if (hayPendientes()) { pintarPanel(); return; }
   if (!ultimoEstado.clave_ia) {
     abrirClaves("Para la revisión con IA hace falta la clave de Anthropic.");
     return;
@@ -678,45 +762,78 @@ $("#dialogo-envio").addEventListener("close", () => {
   $("#dialogo-envio").returnValue = "";
 });
 
-async function pedirRevision() {
+function pintarEspera() {
   panel.hidden = false;
   $("#panel-pie").hidden = true;
   $("#panel-cuerpo").innerHTML = `<div class="cargando"><span class="girando"></span>
-    <p>Claude está leyendo la transcripción.<br>Puede tardar uno o dos minutos.</p></div>`;
+    <p>Claude está leyendo la transcripción.<br>Puede tardar unos minutos. Mientras tanto puedes seguir trabajando.</p></div>`;
+}
+
+async function pedirRevision() {
+  const { id, origen } = estado.vista;
+  estado.revisando.add(id);
+  pintarEspera();
+  let propuesta = null, fallo = "";
   try {
-    estado.propuesta = await api("revision/" + encodeURIComponent(estado.vista.id), { metodo: "POST" });
-    estado.vista = await api("transcripcion/" + encodeURIComponent(estado.vista.id));
-    pintarEditor();
+    await colaEdiciones;
+    propuesta = await api("revision/" + encodeURIComponent(id), { metodo: "POST" });
   } catch (error) {
-    $("#panel-cuerpo").innerHTML = `<p class="vacio">${escapar(error.message)}</p>`;
+    fallo = error.message;
+  }
+  estado.revisando.delete(id);
+  if (!sigueAbierta(id)) {
+    avisar(fallo ? `Revisión de «${origen}»: ${fallo}` : `Claude ha terminado de revisar «${origen}». Ábrela para ver sus propuestas.`, Boolean(fallo));
     return;
   }
-  $("#revisar").classList.toggle("pendiente", Boolean(estado.propuesta.cambios.length));
-  pintarPanel();
+  if (fallo) {
+    if (panel.hidden) avisar(fallo, true);
+    $("#panel-cuerpo").innerHTML = `<p class="vacio">${escapar(fallo)}</p>`;
+    return;
+  }
+  try {
+    await colaEdiciones;
+    const nueva = await api("transcripcion/" + encodeURIComponent(id));
+    if (!sigueAbierta(id)) return;
+    const desplazamiento = window.scrollY;
+    estado.vista = nueva;
+    estado.propuesta = propuesta;
+    pintarEditor();
+    window.scrollTo(0, desplazamiento);
+    marcarPendiente();
+    pintarPanel();
+  } catch (error) {
+    avisar(error.message, true);
+  }
 }
 
 function nombreDe(n) {
   const h = estado.vista.hablantes.find((x) => x.n === n);
   const propuesto = estado.propuesta?.nombres.find((x) => x.hablante === n);
-  return propuesto?.nombre || h?.nombre || `Hablante ${n}`;
+  // Tus nombres mandan; el de la IA solo sirve para una persona que aún no está en la lista.
+  return h?.nombre || propuesto?.nombre || `Hablante ${n}`;
 }
 
 function pintarPanel() {
   const p = estado.propuesta;
   panel.hidden = false;
-  if (!p || (!p.cambios.length && !p.nombres.some((n) => n.estado === "conflicto"))) {
+  const vigentes = cambiosVigentes();
+  const porDecidir = nombresPorDecidir();
+  if (!vigentes.length && !porDecidir.length) {
     const puestos = p ? p.nombres.filter((n) => n.estado === "aplicado").length : 0;
-    $("#panel-cuerpo").innerHTML = `<p class="vacio">${puestos ? `He puesto el nombre de ${puestos} voces. ` : ""}Claude no propone ningún otro cambio.</p>`;
+    const inicio = puestos ? `Claude ha puesto el nombre de ${puestos} ${puestos === 1 ? "voz" : "voces"}. ` : "";
+    $("#panel-cuerpo").innerHTML = `<p class="vacio">${inicio}No quedan propuestas por revisar.</p>`;
     $("#panel-pie").hidden = true;
     return;
   }
   const nombres = p.nombres.map((n) => {
     const actual = estado.vista.hablantes.find((h) => h.n === n.hablante)?.nombre || `Hablante ${n.hablante}`;
-    if (n.estado === "conflicto") {
+    if (porDecidir.includes(n)) {
+      const nota = estado.vista.hablantes.find((h) => h.n === n.hablante).propio
+        ? "Lo habías nombrado tú: se mantiene salvo que lo marques." : "";
       return `<label class="propuesta-fila">
-        <input type="checkbox" data-nombre-ia="${n.hablante}">
+        <input type="checkbox" data-nombre-ia="${n.hablante}" ${marcado("nombre", n.hablante, false) ? "checked" : ""}>
         <span class="cambio-hablante" style="--color:${color(n.hablante)}">Cambiar «${escapar(actual)}» por <span>«${escapar(n.nombre)}»</span></span>
-        <span class="propuesta-fila__meta">${escapar(n.motivo)} Lo habías nombrado tú: se mantiene salvo que lo marques.</span>
+        <span class="propuesta-fila__meta">${escapar(n.motivo)} ${nota}</span>
       </label>`;
     }
     const nota = n.estado === "nuevo" ? "Persona que el sistema no había separado: aparecerá al aceptar sus frases." : "Puesto.";
@@ -726,9 +843,9 @@ function pintarPanel() {
       <span class="propuesta-fila__meta">${escapar(n.motivo)} ${nota}</span>
     </div>`;
   }).join("");
-  const cambios = p.cambios.map((c) => `
+  const cambios = vigentes.map((c) => `
     <div class="propuesta-fila" data-ir="${c.desde}">
-      <input type="checkbox" data-cambio="${c.id}" checked aria-label="Aplicar este cambio">
+      <input type="checkbox" data-cambio="${c.id}" ${marcado("cambio", c.id, true) ? "checked" : ""} aria-label="Aplicar este cambio">
       <span class="propuesta-fila__texto">«${escapar(c.texto.length > 140 ? c.texto.slice(0, 137) + "…" : c.texto)}»</span>
       <span class="propuesta-fila__meta">
         <button type="button" class="hora" data-desde="${c.inicio}">▶ ${reloj(c.inicio)}</button>
@@ -740,7 +857,7 @@ function pintarPanel() {
   $("#panel-cuerpo").innerHTML = `
     <p class="secundario">Propuestas de ${escapar(p.modelo)}. Revisa cada una con ▶ y desmarca las que no compartas. Pulsa una frase para verla en el texto.</p>
     ${nombres ? `<h3>Quién es quién</h3><div class="grupo">${nombres}</div>` : ""}
-    ${cambios ? `<h3>Frases de otra persona (${p.cambios.length})</h3><div class="grupo">${cambios}</div>` : ""}`;
+    ${cambios ? `<h3>Frases de otra persona (${vigentes.length})</h3><div class="grupo">${cambios}</div>` : ""}`;
   $("#panel-pie").hidden = false;
   contarMarcadas();
   marcarPropuestas();
@@ -750,12 +867,14 @@ function contarMarcadas() {
   const n = panel.querySelectorAll("input[type=checkbox]:checked").length;
   $("#panel-aplicar").textContent = `Aplicar ${n}`;
   $("#panel-aplicar").disabled = n === 0;
+  $("#panel-todas").textContent = [...panel.querySelectorAll("input[type=checkbox]")].every((c) => c.checked)
+    ? "Desmarcar todas" : "Marcar todas";
 }
 
 function marcarPropuestas() {
   document.querySelectorAll(".turno__texto .propuesta").forEach((s) => s.classList.remove("propuesta"));
   if (!estado.propuesta || panel.hidden) return;
-  for (const c of estado.propuesta.cambios) {
+  for (const c of cambiosVigentes()) {
     for (let i = c.desde; i <= c.hasta; i++) document.querySelector(`span[data-i="${i}"]`)?.classList.add("propuesta");
   }
 }
@@ -765,7 +884,10 @@ function cerrarPanel() {
   marcarPropuestas();
 }
 
-panel.addEventListener("change", contarMarcadas);
+panel.addEventListener("change", (e) => {
+  if (e.target.matches("input[type=checkbox]")) recordarMarca(e.target);
+  contarMarcadas();
+});
 panel.addEventListener("click", (e) => {
   const fila = e.target.closest("[data-ir]");
   if (!fila || e.target.closest("input, button")) return;
@@ -776,19 +898,36 @@ $("#panel-cerrar").addEventListener("click", cerrarPanel);
 $("#panel-todas").addEventListener("click", () => {
   const casillas = [...panel.querySelectorAll("input[type=checkbox]")];
   const marcar = casillas.some((c) => !c.checked);
-  casillas.forEach((c) => { c.checked = marcar; });
-  $("#panel-todas").textContent = marcar ? "Desmarcar todas" : "Marcar todas";
+  casillas.forEach((c) => { c.checked = marcar; recordarMarca(c); });
   contarMarcadas();
 });
 $("#panel-aplicar").addEventListener("click", async () => {
   const cambios = [...panel.querySelectorAll("[data-cambio]:checked")].map((c) => Number(c.dataset.cambio));
   const nombres = [...panel.querySelectorAll("[data-nombre-ia]:checked")].map((c) => Number(c.dataset.nombreIa));
-  estado.propuesta = null;
-  if (await editar({ op: "revision", cambios, nombres })) {
+  const id = estado.vista.id;
+  $("#panel-aplicar").disabled = true;
+  if (await editar({ op: "revision", cambios, nombres }) && sigueAbierta(id)) {
+    estado.propuesta = null;
+    marcarPendiente();
     cerrarPanel();
-    $("#revisar").classList.remove("pendiente");
-    avisar(`Aplicadas ${cambios.length + nombres.length} propuestas. Puedes deshacerlo.`);
+    avisar(`${cambios.length + nombres.length === 1 ? "Aplicada 1 propuesta" : `Aplicadas ${cambios.length + nombres.length} propuestas`}. Puedes deshacerlo.`);
+  } else if (sigueAbierta(id)) {
+    contarMarcadas();
   }
+});
+$("#panel-descartar").addEventListener("click", async () => {
+  const id = estado.vista.id;
+  try {
+    await api("descartar/" + encodeURIComponent(id), { metodo: "POST" });
+  } catch (error) {
+    avisar(error.message, true);
+    return;
+  }
+  if (!sigueAbierta(id)) return;
+  estado.propuesta = null;
+  marcarPendiente();
+  cerrarPanel();
+  avisar("Propuestas descartadas. No se ha cambiado nada.");
 });
 
 refrescar();

@@ -7,7 +7,10 @@ una persona hasta que toma la palabra otra) y se guardan o recuperan en JSON.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+import os
+import time
+from dataclasses import asdict, dataclass, field, fields
+from datetime import date
 from pathlib import Path
 
 # Por debajo de esta confianza la palabra se marca para revisarla con el audio.
@@ -17,6 +20,26 @@ PAUSA_PARRAFO = 1.5
 LARGO_PARRAFO = 700
 # Tras una pausa así (un receso, un documento que se examina) se abre párrafo nuevo con su hora.
 PAUSA_CORTE = 10.0
+
+
+def escribir_atomico(ruta: Path, texto: str) -> None:
+    """Guarda sin dejar nunca el archivo a medias: escribe aparte y lo cambia de una vez.
+
+    Si se va la luz o se cierra el programa, queda la versión anterior completa.
+    """
+    temporal = ruta.with_name(ruta.name + ".tmp")
+    with temporal.open("w", encoding="utf-8") as archivo:
+        archivo.write(texto)
+        archivo.flush()
+        os.fsync(archivo.fileno())
+    for intento in range(6):
+        try:
+            os.replace(temporal, ruta)
+            return
+        except PermissionError:  # en Windows, un antivirus o la copia en la nube puede tenerlo cogido
+            if intento == 5:
+                raise
+            time.sleep(0.1 * (intento + 1))
 
 
 @dataclass
@@ -59,6 +82,14 @@ class Transcripcion:
     duracion: float
     palabras: list[Palabra]
     nombres: dict[str, str] = field(default_factory=dict)
+    fecha: str = ""  # día en que se transcribió (AAAA-MM-DD); vacío si no se sabe
+    ultimo_hablante: int = 0  # número más alto usado alguna vez
+
+    def nuevo_hablante(self) -> int:
+        """Número para una persona nueva. No se reutiliza ninguno: heredaría el nombre de otra."""
+        usados = [self.ultimo_hablante, *self.hablantes(), *(int(n) for n in self.nombres)]
+        self.ultimo_hablante = max(usados) + 1
+        return self.ultimo_hablante
 
     def nombre(self, hablante: int | None) -> str:
         if hablante is None:
@@ -74,13 +105,19 @@ class Transcripcion:
     def guardar(self, ruta: Path) -> None:
         datos = asdict(self)
         datos["formato"] = 1
-        ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+        escribir_atomico(ruta, json.dumps(datos, ensure_ascii=False, indent=1))
 
     @classmethod
     def cargar(cls, ruta: Path) -> "Transcripcion":
         datos = json.loads(ruta.read_text(encoding="utf-8"))
-        datos.pop("formato", None)
+        conocidos = {f.name for f in fields(cls)}
+        datos = {k: v for k, v in datos.items() if k in conocidos}
         datos["palabras"] = [Palabra(**p) for p in datos["palabras"]]
+        if not datos.get("fecha"):
+            # Las transcripciones de la versión 0.1 no la guardaban: el sonido se extrajo ese día.
+            audio = ruta.with_name("audio.flac")
+            if audio.exists():
+                datos["fecha"] = date.fromtimestamp(audio.stat().st_mtime).isoformat()
         return cls(**datos)
 
 
@@ -174,7 +211,8 @@ def unir_hablantes(palabras: list[Palabra], origen: int, destino: int) -> int:
 #    nueva frase empieza en mayúscula («La otra letrada | Soy su compañera»). Los tiempos
 #    no ayudan: en ambos casos la pausa suele ser nula. Movido así: 22 palabras
 #    arregladas y ninguna estropeada. Mover el corte sin mirar la minúscula (como hace
-#    whisper-diarization) arreglaba tantas como estropeaba.
+#    whisper-diarization) arreglaba tantas como estropeaba. Son los mismos cinco minutos
+#    con los que se diseñó la regla: falta medirla en otra parte de la vista.
 # 2. Las respuestas breves («Sí.», «No.») quedan dentro del párrafo de quien pregunta:
 #    «¿Es usted alcaldesa? Sí. ¿Y en 2019…?». Se devuelven a quien responde.
 
@@ -245,6 +283,7 @@ def ajustar_turnos(palabras: list[Palabra]) -> int:
     ajustar_cortes(palabras)
     separar_respuestas(palabras)
     return sum(a != p.hablante for a, p in zip(antes, palabras))
+
 
 RESPUESTAS_BREVES = {
     "sí", "si", "no", "vale", "correcto", "exacto", "exactamente", "claro", "efectivamente",

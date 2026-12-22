@@ -195,7 +195,7 @@ def validar(datos: dict, trozos: list[dict], t: Transcripcion) -> dict:
         numero, nombre = h.get("hablante"), str(h.get("nombre", "")).strip()[:80]
         if numero in usados and nombre and nombre != t.nombres.get(str(numero)):
             nombres.append({"hablante": numero, "nombre": nombre, "motivo": str(h.get("motivo", ""))[:300]})
-    return {"modelo": MODELO, "cambios": cambios, "nombres": nombres}
+    return {"modelo": MODELO, "cambios": cambios, "nombres": nombres, "existentes": sorted(existentes)}
 
 
 def poner_nombres(t: Transcripcion, propuesta: dict) -> int:
@@ -223,22 +223,31 @@ def poner_nombres(t: Transcripcion, propuesta: dict) -> int:
 def aplicar(t: Transcripcion, propuesta: dict, cambios: list[int], nombres: list[int]) -> int:
     """Aplica las propuestas elegidas. Devuelve cuántas palabras cambian de hablante.
 
-    Las personas nuevas reciben el nombre propuesto en cuanto se acepta alguna de sus frases.
+    Una frase que quien revisa ya ha cambiado desde la propuesta se deja como está: su
+    corrección manda. Las personas nuevas reciben un número libre y el nombre propuesto en
+    cuanto se acepta alguna de sus frases.
     """
     elegidos = set(cambios)
+    existentes = set(propuesta["existentes"]) if "existentes" in propuesta else (
+        {c["de"] for c in propuesta["cambios"]} | {c["a"] for c in propuesta["cambios"]}
+        | set(t.hablantes())) - {n["hablante"] for n in propuesta["nombres"] if n.get("estado") == "nuevo"}
+    numeros: dict[int, int] = {}  # número que propuso la IA para una persona nueva → el definitivo
     movidas = 0
-    destinos = set()
     for c in propuesta.get("cambios", []):
-        if c["id"] in elegidos:
-            destinos.add(c["a"])
-            for p in t.palabras[c["desde"]:c["hasta"] + 1]:
-                if p.hablante != c["a"]:
-                    p.hablante = c["a"]
-                    movidas += 1
+        tramo = t.palabras[c["desde"]:c["hasta"] + 1]
+        if c["id"] not in elegidos or any(p.hablante != c["de"] for p in tramo):
+            continue
+        destino = c["a"]
+        if destino not in existentes:
+            if destino not in numeros:
+                numeros[destino] = t.nuevo_hablante()
+            destino = numeros[destino]
+        for p in tramo:
+            p.hablante = destino
+        movidas += len(tramo)
     for n in propuesta.get("nombres", []):
-        estado = n.get("estado")
-        elegido = n["hablante"] in nombres
-        nuevo_aceptado = estado == "nuevo" and n["hablante"] in destinos and str(n["hablante"]) not in t.nombres
-        if elegido or nuevo_aceptado:
+        if n["hablante"] in numeros:
+            t.nombres[str(numeros[n["hablante"]])] = n["nombre"]
+        elif n["hablante"] in nombres and n["hablante"] in existentes:
             t.nombres[str(n["hablante"])] = n["nombre"]
     return movidas
