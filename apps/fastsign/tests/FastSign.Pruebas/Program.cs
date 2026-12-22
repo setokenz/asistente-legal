@@ -25,7 +25,7 @@ Comprobar("Sin aviso: v1.1 es la misma", !Actualizaciones.EsMasNueva("v1.1", v11
 Comprobar("Sin aviso: v1.0 es anterior", !Actualizaciones.EsMasNueva("v1.0", v11));
 Comprobar("Sin aviso: etiqueta vacía o rara", !Actualizaciones.EsMasNueva("", v11) &&
     !Actualizaciones.EsMasNueva(null, v11) && !Actualizaciones.EsMasNueva("beta", v11));
-Comprobar("La versión del programa es 1.2", Actualizaciones.VersionInstalada.ToString(2) == "1.2",
+Comprobar("La versión del programa es 1.3", Actualizaciones.VersionInstalada.ToString(2) == "1.3",
     $"({Actualizaciones.VersionInstalada})");
 
 // 0 bis. «Actualizar ahora»: solo se acepta el paquete de este repositorio y con su huella.

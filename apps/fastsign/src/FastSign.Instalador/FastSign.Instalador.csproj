@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Instalador y desinstalador de FastSign. Va en .NET Framework 4.8, que ya trae Windows, para
+       que sea un solo archivo sin nada que descomprimir.
+       Con -p:Carga=<zip> sale FastSign-Instalar.exe, con el programa dentro.
+       Sin ella sale Desinstalar.exe, que se copia junto al programa. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <RootNamespace>FastSign.Instalador</RootNamespace>
+    <AssemblyName>Desinstalar</AssemblyName>
+    <AssemblyName Condition="'$(Carga)' != ''">FastSign-Instalar</AssemblyName>
+    <AssemblyTitle>Instalador de FastSign</AssemblyTitle>
+    <Product>FastSign</Product>
+    <Company>Táctica Legal</Company>
+    <ApplicationIcon>..\FastSign\FastSign.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateSupportedRuntime>true</GenerateSupportedRuntime>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Resource Include="..\FastSign\FastSign.ico" Link="FastSign.ico" />
+    <EmbeddedResource Include="$(Carga)" LogicalName="carga.zip" Condition="'$(Carga)' != ''" />
+  </ItemGroup>
+
+</Project>

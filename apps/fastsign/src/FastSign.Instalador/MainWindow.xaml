@@ -1,0 +1,32 @@
+<Window x:Class="FastSign.Instalador.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Instalar FastSign" Icon="FastSign.ico" Width="480" SizeToContent="Height"
+        ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        Background="#F6F6F8" Foreground="{StaticResource Tinta}" FontSize="14"
+        FontFamily="Segoe UI Variable Text, Segoe UI" Closing="AlCerrar">
+    <StackPanel Margin="32,28,32,20">
+        <Image x:Name="Icono" Width="64" Height="64" HorizontalAlignment="Left"/>
+        <TextBlock x:Name="Titulo" FontSize="24" FontWeight="SemiBold" Margin="0,16,0,0" TextWrapping="Wrap"
+                   FontFamily="Segoe UI Variable Display, Segoe UI"/>
+        <!-- Altura mínima fija: la ventana no salta al cambiar de paso. -->
+        <TextBlock x:Name="Detalle" Foreground="{StaticResource Tenue}" TextWrapping="Wrap" LineHeight="21"
+                   Margin="0,8,0,0" MinHeight="64"/>
+        <Grid Height="44" Margin="0,16,0,0">
+            <ProgressBar x:Name="Progreso" Style="{StaticResource Barra}" VerticalAlignment="Center"
+                         Visibility="Collapsed"/>
+            <Grid x:Name="Botones">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="Principal" Style="{StaticResource BotonPrincipal}" IsDefault="True"
+                        Click="AlPulsarPrincipal"/>
+                <Button x:Name="Secundario" Grid.Column="1" Style="{StaticResource BotonSecundario}" Width="112"
+                        Margin="8,0,0,0" IsCancel="True" Click="AlPulsarSecundario"/>
+            </Grid>
+        </Grid>
+        <TextBlock FontSize="11" Foreground="{StaticResource Tenue}" TextAlignment="Center" Margin="0,18,0,0"
+                   Text="Una herramienta de cortesía de Táctica Legal, abogados  ·  asistentelegal.si"/>
+    </StackPanel>
+</Window>

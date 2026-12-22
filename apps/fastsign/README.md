@@ -10,7 +10,7 @@ Three clicks, from Word to a signed PDF:
 2. Click where the signature goes.
 3. Click **Firmar y guardar**. The signed PDF is saved to your Downloads folder.
 
-<a href="https://github.com/setokenz/asistente-legal/releases/latest/download/FastSign-windows-x64.zip"><img src="docs/img/download-fastsign.png" alt="Download FastSign" width="270"></a>
+<a href="https://github.com/setokenz/asistente-legal/releases/latest/download/FastSign-Instalar.exe"><img src="docs/img/download-fastsign.png" alt="Download FastSign" width="270"></a>
 
 ### Features
 
@@ -29,9 +29,11 @@ FastSign was previously called FirmaWord. If FirmaWord is installed, the install
 
 ### Install
 
-1. Unzip the download into any folder.
-2. Close Word and double-click **Instalar.cmd**.
+1. Open the download, **FastSign-Instalar.exe**.
+2. Click **Instalar**. If Word is open, the installer asks you to close it and then carries on by itself.
 3. Open Word: the **Firmar PDF** button is on the Home tab.
+
+No administrator rights needed. To remove it, use Windows Settings > Apps.
 
 > [!NOTE]
 > If Windows shows "Windows protected your PC", choose "More info" and then "Run anyway". The program is not signed with a publisher certificate.
@@ -43,11 +45,11 @@ A step-by-step walkthrough (in Spanish): [asistentelegal.si/fastsign](https://as
 You need the .NET 10 SDK. From `apps\fastsign`, with Word closed:
 
 ```powershell
-dotnet publish src\FastSign\FastSign.csproj -c Release -r win-x64 --self-contained true -o paquete
-dotnet build src\FastSign.Boton\FastSign.Boton.csproj -c Release
-Copy-Item src\FastSign.Boton\bin\Release\net48\FastSignBoton.dll paquete\
-.\scripts\instalar.ps1 -Origen .\paquete
+.\scripts\empaquetar.ps1
+.\paquete\FastSign-Instalar.exe
 ```
+
+`empaquetar.ps1` builds the two files attached to each release: the installer, and the ZIP that one-click updates download. `probar-instalador.ps1` installs, uninstalls and updates for real on your machine.
 
 The end-to-end tests need Windows and Word:
 

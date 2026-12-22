@@ -110,6 +110,60 @@
 @keyframes sellar { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: none; } }
 @keyframes bajar { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
 
+/* Guía de instalación: mismas piezas, con letra más grande para leerla también en el móvil */
+.demo .i-texto { font-size: 15px; }
+.demo .i-titulo { font-size: 22px; font-weight: 600; }
+.i-aviso text { font-family: "Segoe UI", system-ui, sans-serif; font-size: 16px; fill: #FFFFFF; }
+.i-aviso text[font-size] { font-size: 24px; }
+.i-pulso { fill: none; stroke: #1E5A66; stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.i-pulso--claro { stroke: #FFFFFF; }
+
+/* 1 · Descargar y abrir el archivo */
+.i1-cursor { transform: translate(300px, 350px); }
+.i1-descarga { opacity: 0; }
+.demo[data-paso="1"] .i1-cursor { animation: i1-ir 0.9s 0.5s ease-in-out forwards, i1-abrir 1s 2.9s ease-in-out forwards; }
+.demo[data-paso="1"] .i1-boton { animation: pulsar 0.5s 1.5s; }
+.demo[data-paso="1"] .i1-pulso--a { animation: pulso 0.7s 1.5s ease-out; }
+.demo[data-paso="1"] .i1-descarga { animation: aparecer 0.4s 2s forwards; }
+.demo[data-paso="1"] .i1-pulso--b { animation: pulso 0.7s 4s ease-out; }
+@keyframes i1-ir { to { transform: translate(158px, 260px); } }
+@keyframes i1-abrir { from { transform: translate(158px, 260px); } to { transform: translate(436px, 164px); } }
+
+/* 2 · «Más información» y «Ejecutar de todas formas» */
+.i2-cursor { transform: translate(420px, 270px); }
+.i2-despues { opacity: 0; }
+.demo[data-paso="2"] .i2-cursor { animation: i2-info 0.9s 1s ease-in-out forwards, i2-ejecutar 1s 3.2s ease-in-out forwards; }
+.demo[data-paso="2"] .i2-pulso--a { animation: pulso 0.7s 2s ease-out; }
+.demo[data-paso="2"] .i2-enlace { animation: desaparecer 0.2s 2.3s forwards; }
+.demo[data-paso="2"] .i2-despues { animation: aparecer 0.3s 2.4s forwards; }
+.demo[data-paso="2"] .i2-pulso--b { animation: pulso 0.7s 4.3s ease-out; }
+.demo[data-paso="2"] .i2-ejecutar { animation: i2-resaltar 0.3s 4.3s forwards; }
+@keyframes i2-info { to { transform: translate(186px, 180px); } }
+@keyframes i2-ejecutar { from { transform: translate(186px, 180px); } to { transform: translate(244px, 342px); } }
+@keyframes i2-resaltar { to { fill: #004E8C; } }
+
+/* 3 · Instalar, progreso y final */
+.i3-cursor { transform: translate(440px, 250px); }
+.i3-durante, .i3-despues { opacity: 0; }
+.i3-barra { transform: scaleX(0); transform-box: fill-box; transform-origin: left; }
+.demo[data-paso="3"] .i3-cursor { animation: i3-ir 0.9s 0.6s ease-in-out forwards; }
+.demo[data-paso="3"] .i3-pulso { animation: pulso 0.7s 1.6s ease-out; }
+.demo[data-paso="3"] .i3-boton { animation: pulsar 0.5s 1.6s; }
+.demo[data-paso="3"] .i3-antes { animation: desaparecer 0.2s 2s forwards; }
+.demo[data-paso="3"] .i3-durante { animation: aparecer 0.2s 2.1s forwards, desaparecer 0.2s 4.4s forwards; }
+.demo[data-paso="3"] .i3-barra { animation: i3-llenar 2s 2.2s ease-in-out forwards; }
+.demo[data-paso="3"] .i3-despues { animation: aparecer 0.2s 4.5s forwards; }
+@keyframes i3-ir { to { transform: translate(258px, 308px); } }
+@keyframes i3-llenar { to { transform: scaleX(1); } }
+
+/* 4 · El botón en la cinta de Word */
+.i4-boton, .i4-marco { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.demo[data-paso="4"] .i4-boton { animation: sellar 0.45s 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.demo[data-paso="4"] .i4-marco { animation: aparecer 0.4s 1.3s forwards; }
+
+.aviso { margin-top: 2rem; padding: 1.25rem 1.5rem; background: var(--petroleo-claro); border-left: 8px solid var(--petroleo); }
+.aviso h3 { margin-top: 0; }
+.aviso p { margin-bottom: 0; }
 @media (max-width: 56rem) {
   .demo { grid-template-columns: 1fr; gap: 1.5rem; }
 }
@@ -118,6 +172,6 @@
 @media (prefers-reduced-motion: reduce) {
   .escena { transition: none; }
   .demo .escena * { animation-duration: 0.01ms !important; animation-delay: 0s !important; }
-  .e1-pulso, .e3-pulso { display: none; }
+  .e1-pulso, .e3-pulso, .i-pulso { display: none; }
   .demo__pausa { display: none; }
 }

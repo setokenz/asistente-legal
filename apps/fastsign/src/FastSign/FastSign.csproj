@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>FastSign</AssemblyName>
     <RootNamespace>FastSign</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <!-- Icono del ejecutable (Explorador) y de la ventana (barra de tareas). -->
     <ApplicationIcon>FastSign.ico</ApplicationIcon>
   </PropertyGroup>
