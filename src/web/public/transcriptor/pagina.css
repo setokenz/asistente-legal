@@ -1,0 +1,33 @@
+/* Página del Transcriptor: pasos con capturas de la aplicación. */
+.recorrido { list-style: none; margin: 2.5rem 0 0; padding: 0; counter-reset: paso; }
+.recorrido > li {
+  counter-increment: paso;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 1.5rem 3rem;
+  align-items: center;
+  padding: 2.5rem 0;
+  border-top: 1px solid var(--linea);
+}
+.recorrido > li:first-child { border-top: 2px solid var(--petroleo); }
+.recorrido h3::before {
+  content: counter(paso);
+  display: block;
+  font-size: 2.125rem;
+  line-height: 1;
+  color: var(--petroleo);
+  margin-bottom: 0.5rem;
+}
+.recorrido p { margin-top: 0.75rem; font-size: 1rem; color: var(--grafito); }
+.recorrido img { display: block; width: 100%; height: auto; border: 1px solid var(--linea); box-shadow: 0 8px 28px rgba(27, 28, 25, 0.08); }
+.recorrido .captura--documento { max-width: 26rem; justify-self: center; }
+.recorrido > li.sin-captura { grid-template-columns: minmax(0, 1fr); }
+.recorrido > li.sin-captura p { max-width: 44rem; }
+
+.limites { margin: 2rem 0 0; padding-left: 1.25rem; }
+.limites li { margin-bottom: 0.75rem; }
+.limites li::marker { color: var(--petroleo); }
+
+@media (max-width: 48rem) {
+  .recorrido > li { grid-template-columns: minmax(0, 1fr); }
+}
