@@ -250,6 +250,110 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertEqual(estado, 400)
         self.assertIn("no parece un vídeo", datos["error"])
 
+    def con_ia(self, respuesta):
+        """Sustituye a Claude por una respuesta fija (o un fallo)."""
+        original = web.revisar
+
+        def llamar(*_):
+            if isinstance(respuesta, Exception):
+                raise respuesta
+            return json.dumps(respuesta)
+        return mock.patch.object(web, "revisar", lambda tr, clave: original(tr, clave, llamar=llamar))
+
+    PROPUESTA = {"hablantes": [{"hablante": 1, "nombre": "Magistrada", "motivo": "abre la sesión"},
+                               {"hablante": 3, "nombre": "Letrado", "motivo": "pide la venia"}],
+                 "cambios": [{"fragmento": 2, "hablante": 3, "motivo": "«con la venia»"}]}
+
+    def test_revision_automatica_que_aplica_los_cambios(self):
+        with mock.patch.dict(os.environ, DEEPGRAM_API_KEY="x", ANTHROPIC_API_KEY="x"), self.con_ia(self.PROPUESTA):
+            t = self.subir_y_esperar({"revision": "aplicar"})
+        self.assertEqual((t["estado"], t["nota"], t["nota_error"]), ("lista", "1 cambio de la IA sin comprobar", False))
+        carpeta = self.raiz / "trabajo" / t["id"]
+        self.assertFalse((carpeta / "trabajo.json").exists())
+        # Va todo de una: el Word de la carpeta ya lleva los nombres y los cambios, y avisa de ellos.
+        from docx import Document
+        texto = "\n".join(p.text for p in Document(str(next(carpeta.glob("*.docx")))).paragraphs)
+        self.assertIn("] Letrado:", texto)
+        self.assertIn("1 frase cambiada de persona automáticamente, sin comprobar", texto)
+        ia = json.loads(next(carpeta.glob("*.ia.json")).read_text(encoding="utf-8"))
+        self.assertEqual([(i["nombre"], i["texto"]) for i in ia["intervenciones"]][1], ("Letrado", "Con la venia, señoría."))
+        self.assertEqual([(c["de"], c["a"]) for c in ia["cambios_ia_sin_comprobar"]], [("Hablante 2", "Letrado")])
+        self.assertTrue(all(p["nombre_sin_comprobar"] for p in ia["personas"]))
+        # Se puede deshacer entera: vuelven las propuestas para decidir una a una.
+        _, v = self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "deshacer"})
+        self.assertEqual([i["h"] for i in v["intervenciones"]], [1, 2, 1])
+        self.assertNotIn("aplicada", self.json("GET", f"/api/revision/{t['id']}")[1])
+
+    def test_revision_automatica_que_solo_propone(self):
+        with mock.patch.dict(os.environ, DEEPGRAM_API_KEY="x", ANTHROPIC_API_KEY="x"), self.con_ia(self.PROPUESTA):
+            t = self.subir_y_esperar({"revision": "proponer"})
+        self.assertEqual(t["nota"], "1 propuesta de la IA por revisar")
+        _, v = self.json("GET", f"/api/transcripcion/{t['id']}")
+        self.assertEqual([i["h"] for i in v["intervenciones"]], [1, 2, 1])
+        # Corregir esa frase a mano la quita de lo pendiente, también en la lista y en el archivo para IA.
+        self.json("POST", f"/api/transcripcion/{t['id']}", {"op": "asignar", "desde": 2, "hasta": 5, "hablante": 1})
+        _, e = self.json("GET", "/api/estado")
+        self.assertEqual(next(x for x in e["trabajos"] if x["id"] == t["id"])["nota"], "")
+        _, d = self.json("POST", f"/api/agentes/{t['id']}")
+        estado, datos, r = self.pedir("GET", f"/api/archivo/{t['id']}/{urllib.parse.quote(d['archivo'])}?t={self.token}", token=False)
+        self.assertEqual((estado, r.getheader("Content-Type")), (200, "application/json; charset=utf-8"))
+        ia = json.loads(datos)
+        self.assertEqual((ia["propuestas_ia_pendientes"], {i["persona"] for i in ia["intervenciones"]}), ([], {"H1"}))
+
+    def test_si_falla_la_revision_automatica_queda_la_transcripcion(self):
+        from transcriptor.revision import ErrorRevision
+        with mock.patch.dict(os.environ, DEEPGRAM_API_KEY="x", ANTHROPIC_API_KEY="x"), \
+                self.con_ia(ErrorRevision("Sin saldo.")):
+            t = self.subir_y_esperar({"revision": "aplicar"})
+        self.assertEqual((t["estado"], t["nota_error"]), ("lista", True))
+        self.assertIn("Sin saldo.", t["nota"])
+        self.assertTrue(list((self.raiz / "trabajo" / t["id"]).glob("*.docx")))
+
+    def test_elegir_donde_se_guarda(self):
+        caso = self.raiz / "Clientes" / "Vista Pérez"
+        caso.mkdir(parents=True)
+        (caso / "original.pdf").write_bytes(b"x")
+        (caso / "demanda").mkdir()
+        (caso / "demanda" / "original.docx").write_bytes(b"x")  # archivos ajenos con nombres parecidos
+        self.addCleanup(self.json, "POST", "/api/destino", {"carpeta": ""})
+        self.assertEqual(self.json("POST", "/api/destino", {"carpeta": str(self.raiz / "no existe")})[0], 400)
+        self.assertEqual(self.json("POST", "/api/destino", {"carpeta": "relativa"})[0], 400)
+        self.assertEqual(self.json("POST", "/api/destino", {"carpeta": f'"{caso}"'}), (200, {"destino": str(caso)}))
+        self.assertEqual(self.json("GET", "/api/estado")[1]["destino"], str(caso))
+        with mock.patch.dict(os.environ, DEEPGRAM_API_KEY="x"):
+            t = self.subir_y_esperar({"carpeta": str(caso)})
+        self.assertEqual((t["estado"], t["carpeta"]), ("lista", str(caso)))
+        self.assertTrue(list((caso / t["id"]).glob("*.docx")))
+        self.assertFalse((self.raiz / "trabajo" / t["id"]).exists())
+        # Al reabrir el programa sigue en la lista, y solo ella: lo demás de la carpeta no se mira.
+        otro = web.Servicio(self.raiz / "trabajo")
+        self.assertEqual([x.nombre for x in otro.trabajos.values() if x.fuera], [self.video.name])
+        self.assertEqual(self.json("POST", f"/api/eliminar/{t['id']}")[1]["quedan"], False)
+        self.assertEqual(sorted(a.name for a in caso.iterdir()), ["demanda", "original.pdf"])
+        self.assertFalse(any(x.fuera for x in web.Servicio(self.raiz / "trabajo").trabajos.values()))
+        # Una carpeta que ha desaparecido se dice al soltar el vídeo, sin cortar la conexión.
+        consulta = urllib.parse.urlencode({"nombre": "v.mkv", "opciones": json.dumps({"carpeta": str(caso / "x")})})
+        estado, d = self.json("POST", "/api/subir?" + consulta, b"x" * 300000)
+        self.assertEqual(estado, 400)
+        self.assertIn("No encuentro la carpeta", d["error"])
+
+    def test_ventana_para_elegir_carpeta(self):
+        self.addCleanup(self.json, "POST", "/api/destino", {"carpeta": ""})
+        casos = ((0, str(self.raiz).encode(), 200, {"destino": str(self.raiz)}), (0, b"", 200, {"destino": None}))
+        for codigo, salida, estado, respuesta in casos:
+            with mock.patch.object(web.subprocess, "run", return_value=mock.Mock(returncode=codigo, stdout=salida)):
+                self.assertEqual(self.json("POST", "/api/destino", {"ventana": True}), (estado, respuesta))
+        with mock.patch.object(web.subprocess, "run", return_value=mock.Mock(returncode=1, stdout=b"")):
+            estado, d = self.json("POST", "/api/destino", {"ventana": True})
+        self.assertEqual(estado, 501)
+        self.assertIn("Escribe aquí su ruta", d["error"])
+
+    def test_recuerda_el_modo_de_revision(self):
+        self.addCleanup(self.json, "POST", "/api/ajustes", {"revision": "no"})
+        self.assertEqual(self.json("POST", "/api/ajustes", {"revision": "aplicar"})[0], 200)
+        self.assertEqual(self.json("POST", "/api/ajustes", {"revision": "otra"})[0], 400)
+        self.assertEqual(web.Servicio(self.raiz / "trabajo").ajustes["revision"], "aplicar")
+
     def test_5_recupera_las_anteriores_al_reabrir(self):
         os.environ["DEEPGRAM_API_KEY"] = "clave-de-prueba"
         self.subir_y_esperar()
@@ -440,6 +544,74 @@ class PruebasGuardado(unittest.TestCase):
         with mock.patch.object(web, "MAX_RUTA", len(str(t2.carpeta.resolve() / t2.base)) + 40):
             self.assertLessEqual(len(str(s.documentos(t2, {1, 2}).resolve())), web.MAX_RUTA)
         self.assertLess(len(t.id) + len(t.base), 160)
+
+    def test_guardada_en_un_disco_que_ya_no_esta(self):
+        disco = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, disco, True)
+        t = self.servicio().nuevo("juicio.mkv", {}, str(disco))
+        (t.carpeta / "audio.flac").write_bytes(b"x")
+        t2 = self.servicio().trabajo("juicio")
+        self.assertEqual((t2.estado, t2.reintentable, t2.fuera), ("error", True, True))
+        oculto = disco.with_name(disco.name + "-fuera")
+        disco.rename(oculto)
+        self.addCleanup(shutil.rmtree, oculto, True)
+        s = self.servicio()
+        t3 = s.trabajo("juicio")
+        self.assertEqual((t3.ausente, t3.nombre, t3.reintentable), (True, "juicio.mkv", False))
+        oculto.rename(disco)
+        self.assertFalse(self.servicio().trabajo("juicio").ausente)  # vuelve al conectar el disco
+        disco.rename(oculto)
+        s.eliminar(t3)
+        self.assertEqual(self.servicio().trabajos, {})
+        self.assertTrue((oculto / "juicio" / "audio.flac").exists())
+
+    def test_cierre_durante_la_revision_automatica(self):
+        carpeta = self.crear()
+        (carpeta / "trabajo.json").write_text(json.dumps(
+            {"nombre": "vista.mkv", "base": "vista.transcripcion", "opciones": {"revision": "aplicar"}}))
+        t = self.servicio().trabajo("vista")
+        self.assertEqual((t.estado, t.nota_error), ("lista", True))
+        self.assertIn("Sin la revisión con IA", t.nota)
+        self.assertFalse((carpeta / "trabajo.json").exists())
+
+    def test_ajustes_danados_no_impiden_abrir(self):
+        self.crear()
+        (self.raiz / ".ajustes.json").write_text('{"fuera": {"C:', encoding="utf-8")
+        s = self.servicio()
+        self.assertEqual((s.ajustes["revision"], list(s.trabajos)), ("no", ["vista"]))
+        self.assertTrue((self.raiz / ".ajustes.dañado.json").exists())
+
+    def test_carpeta_elegida_con_ruta_larga(self):
+        s = self.servicio()
+        larga = self.raiz / ("a" * 60)
+        larga.mkdir()
+        with mock.patch.object(web, "MAX_RUTA", len(str(larga.resolve())) + 100):
+            t = s.nuevo("vista oral del procedimiento " * 6 + ".mkv", {}, str(larga))
+            self.assertLessEqual(len(str((t.carpeta / t.base).resolve()) + ".filtrado (20).docx"), web.MAX_RUTA)
+        with mock.patch.object(web, "MAX_RUTA", len(str(larga.resolve())) + 50), \
+                self.assertRaisesRegex(ValueError, "demasiado larga"):
+            s.nuevo("vista.mkv", {}, str(larga))
+
+    def test_archivo_para_agentes(self):
+        from transcriptor import cli
+        carpeta = self.crear(nombres={"1": "Letrada"}, fecha="2026-03-05")
+        s = self.servicio()
+        t = s.trabajo("vista")
+        s.editar(t, {"op": "nombre", "hablante": 2, "nombre": "Testigo"})
+        ruta = carpeta / "vista.transcripcion.ia.json"
+        texto = ruta.read_text(encoding="utf-8")  # al día sin haber pedido el Word
+        ia = json.loads(texto)
+        self.assertEqual([(i["inicio"], i["persona"], i["nombre"], i["texto"]) for i in ia["intervenciones"]],
+                         [("00:00:00", "H1", "Letrada", "¿Conoce la obra?"), ("00:00:03", "H2", "Testigo", "Sí."),
+                          ("00:00:04", "H1", "Letrada", "Muy bien.")])
+        self.assertEqual(sum('"texto"' in linea for linea in texto.splitlines()), 3)  # una por línea
+        self.assertFalse(any("nombre_sin_comprobar" in p for p in ia["personas"]))
+        # No se confunde con la transcripción, ni al abrir el programa ni desde la línea de comandos.
+        self.assertEqual(self.servicio().trabajo("vista").json.name, "vista.transcripcion.json")
+        import contextlib, io
+        with contextlib.redirect_stderr(io.StringIO()) as salida:
+            self.assertEqual(cli.main([str(ruta)]), 1)
+        self.assertIn("agentes de IA", salida.getvalue())
 
     def test_solo_una_ventana_a_la_vez(self):
         primera = web.ocupar(self.raiz)

@@ -62,6 +62,7 @@ button { font: inherit; letter-spacing: inherit; }
 .boton--suave:hover:not(:disabled) { background: rgba(30, 90, 102, 0.16); }
 .boton--peque { padding: 4px 12px; font-size: 13px; }
 .boton-texto { border: 0; background: none; color: var(--acento); padding: 7px 10px; border-radius: var(--radio-peque); }
+.boton-texto--peque { padding: 2px 8px; font-size: 12px; font-weight: 500; }
 .boton-texto:hover:not(:disabled) { background: var(--acento-suave); }
 .boton-texto--volver::before { content: "‹"; font-size: 22px; line-height: 0; margin-right: 4px; position: relative; top: 2px; }
 .boton--peligro { background: var(--rojo); }
@@ -79,6 +80,9 @@ button:disabled { opacity: 0.35; cursor: default; }
 .fila--cabecera h2 { font-size: 17px; font-weight: 600; }
 .fila__etiqueta { display: flex; flex-direction: column; gap: 2px; font-weight: 500; }
 .fila__etiqueta .secundario { display: inline; }
+.fila__etiqueta--ruta { min-width: 0; }
+.ruta { overflow-wrap: anywhere; }
+.fila__botones { display: flex; align-items: center; gap: 4px; flex: none; }
 input[type=text], input[type=search], input[type=number], input[type=password], select, textarea {
   font: inherit; color: inherit; background: var(--fondo); border: 1px solid transparent; border-radius: var(--radio-peque);
   padding: 7px 10px; transition: border-color 160ms ease, background-color 160ms ease;
@@ -118,6 +122,7 @@ select { cursor: pointer; }
 /* Lista de transcripciones */
 .lista li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 52px; }
 .lista__nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.lista__nombre small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--secundario); font-size: 12px; font-weight: 400; }
 .lista__estado { color: var(--secundario); font-size: 13px; text-align: right; }
 .lista__estado--error { color: var(--rojo); white-space: normal; }
 .lista__vacia { color: var(--secundario); }
@@ -238,6 +243,7 @@ body.con-reproductor .mensaje { bottom: 88px; }
 .panel__cuerpo > * { flex: none; }
 .panel__cuerpo h3 { font-size: 13px; font-weight: 600; color: var(--secundario); text-transform: uppercase; letter-spacing: 0.02em; margin: 4px 4px 0; }
 .panel__pie { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-top: 1px solid var(--separador); background: rgba(250, 250, 252, 0.9); }
+.panel__pie--final { justify-content: flex-end; }
 .propuesta-fila { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 10px 14px; cursor: pointer; }
 .marca-ok { width: 17px; text-align: center; color: #248A3D; font-weight: 700; }
 .propuesta-fila input { margin-top: 3px; accent-color: var(--acento); width: 17px; height: 17px; }

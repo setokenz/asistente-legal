@@ -68,6 +68,9 @@ def _ejecutar(entrada: Path, opciones) -> int:
         raise ValueError(f"No existe el archivo «{entrada}».")
     carpeta = opciones.salida or entrada.parent
 
+    if entrada.name.lower().endswith(".ia.json"):
+        raise ValueError("Ese archivo es para agentes de IA y no sirve para corregir. Usa el que acaba en "
+                         "«.transcripcion.json».")
     if entrada.suffix.lower() == ".json":
         transcripcion = Transcripcion.cargar(entrada)
         base = entrada.stem

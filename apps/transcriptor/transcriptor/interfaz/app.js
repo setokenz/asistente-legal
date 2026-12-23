@@ -99,6 +99,8 @@ function opciones() {
     permitir_mejora: !$("#excluir").checked,
     realzar: $("#realzar").checked,
     hablantes: $("#hablantes").value,
+    revision: $("#revision").value,
+    carpeta: ultimoEstado.destino === ultimoEstado.carpeta ? "" : ultimoEstado.destino,
   };
 }
 
@@ -106,7 +108,71 @@ $("#motor").addEventListener("change", () => {
   const local = $("#motor").value === "local";
   $("#campo-hablantes").hidden = !local;
   $("#casilla-mejora").hidden = local;
+  explicarRevision();
   refrescar();
+});
+
+// Revisión con IA automática: se elige antes y se recuerda para la próxima vez.
+function explicarRevision() {
+  const textos = {
+    no: "Claude pone nombre a cada voz y corrige frases atribuidas a otra persona. También puedes pedirla después.",
+    proponer: "Pone los nombres; los cambios de frases esperan a que los aceptes.",
+    aplicar: "Pone los nombres y cambia las frases sin preguntarte. Quedan anotados para que los compruebes.",
+  };
+  const modo = $("#revision").value;
+  let envio = "";
+  if (modo !== "no") {
+    envio = $("#motor").value === "local"
+      ? " Atención: el sonido no sale de este ordenador, pero el texto sí se envía a Anthropic."
+      : " Se envía el texto a Anthropic: valora antes el secreto profesional.";
+  }
+  $("#nota-revision").textContent = textos[modo] + envio;
+}
+const faltaClaveIa = () => $("#revision").value !== "no" && !ultimoEstado.clave_ia;
+$("#revision").addEventListener("change", async () => {
+  explicarRevision();
+  if (faltaClaveIa()) abrirClaves("Para la revisión con IA hace falta la clave de Anthropic.");
+  try { await api("ajustes", { metodo: "POST", datos: { revision: $("#revision").value } }); }
+  catch (error) { avisar(error.message, true); }
+});
+
+// Carpeta de destino: la ventana la abre el programa, porque el navegador no puede dar una ruta.
+async function cambiarDestino(datos) {
+  const { destino } = await api("destino", { metodo: "POST", datos });
+  if (destino !== null) { ultimoEstado.destino = destino; pintarDestino(); }
+  return destino;
+}
+function pintarDestino() {
+  const propio = ultimoEstado.destino !== ultimoEstado.carpeta;
+  $("#destino").textContent = `${ultimoEstado.destino} · una carpeta por grabación, con su sonido y sus documentos`;
+  $("#destino-habitual").hidden = !propio;
+}
+$("#destino-elegir").addEventListener("click", async (e) => {
+  const boton = e.currentTarget;
+  boton.disabled = true;
+  boton.textContent = "Elige en la ventana…";
+  try {
+    await cambiarDestino({ ventana: true });
+  } catch (error) {
+    // Sin ventana (o si la carpeta no vale) se puede escribir la ruta.
+    $("#destino-ruta").value = "";
+    $("#error-destino").textContent = error.message;
+    $("#dialogo-destino").showModal();
+  }
+  boton.disabled = false;
+  boton.textContent = "Elegir carpeta…";
+});
+$("#destino-habitual").addEventListener("click", () => cambiarDestino({ carpeta: "" }).catch((e) => avisar(e.message, true)));
+$("#cancelar-destino").addEventListener("click", () => $("#dialogo-destino").close());
+$("#form-destino").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  if (!$("#destino-ruta").value.trim()) { $("#error-destino").textContent = "Escribe la ruta de la carpeta."; return; }
+  try {
+    await cambiarDestino({ carpeta: $("#destino-ruta").value });
+    $("#dialogo-destino").close();
+  } catch (error) {
+    $("#error-destino").textContent = error.message;
+  }
 });
 
 const zona = $("#zona");
@@ -126,6 +192,10 @@ zona.addEventListener("keydown", (e) => {
 
 let colaSubidas = Promise.resolve();
 function subirVarios(archivos) {
+  if (faltaClaveIa()) { // mejor ahora que descubrirlo al volver, con la transcripción sin revisar
+    abrirClaves("Has pedido la revisión con IA: falta la clave de Anthropic. Guárdala y vuelve a soltar los vídeos, o elige «No».");
+    return;
+  }
   const elegidas = opciones();
   for (const archivo of archivos) {
     const subida = { nombre: archivo.name, porcentaje: 0, error: "" };
@@ -163,6 +233,7 @@ function subir(archivo, subida, elegidas) {
 
 // --- Lista de transcripciones ------------------------------------------------------------
 
+let ajustesPuestos = false;
 async function refrescar() {
   try {
     ultimoEstado = await api("estado");
@@ -171,7 +242,10 @@ async function refrescar() {
     return;
   }
   $("#aviso-clave").hidden = ultimoEstado.clave || $("#motor").value === "local";
-  $("#carpeta").textContent = "Se guardan en " + ultimoEstado.carpeta;
+  $("#carpeta").textContent = "Carpeta habitual: " + ultimoEstado.carpeta;
+  if (!ajustesPuestos) { $("#revision").value = ultimoEstado.revision; ajustesPuestos = true; }
+  explicarRevision();
+  pintarDestino();
   pintarLista();
   const activos = estado.subidas.length || ultimoEstado.trabajos.some((t) => !["lista", "error"].includes(t.estado));
   clearTimeout(estado.sondeo);
@@ -185,6 +259,7 @@ function textoEstado(t) {
     case "en cola": return "En espera";
     case "extrayendo": return `<span class="girando">Extrayendo el sonido…</span>${tiempo}`;
     case "transcribiendo": return `<span class="girando">${escapar(t.mensaje || "Transcribiendo…")}</span>${tiempo}`;
+    case "revisando": return `<span class="girando">${escapar(t.mensaje)}</span>${tiempo}`;
     default: return "";
   }
 }
@@ -200,16 +275,18 @@ function pintarLista() {
   for (const t of ultimoEstado.trabajos) {
     let derecha;
     const eliminar = `<button type="button" class="boton-texto boton-texto--peligro" data-eliminar="${escapar(t.id)}"
-      aria-label="Eliminar ${escapar(t.nombre)}">Eliminar</button>`;
+      aria-label="${t.ausente ? "Quitar de la lista" : "Eliminar"} ${escapar(t.nombre)}">${t.ausente ? "Quitar de la lista" : "Eliminar"}</button>`;
     if (t.estado === "lista") {
-      derecha = `${eliminar}<button type="button" class="boton boton--peque" data-abrir="${escapar(t.id)}">Abrir</button>`;
+      const nota = t.nota ? `<span class="lista__estado${t.nota_error ? " lista__estado--error" : ""}">${escapar(t.nota)}</span>` : "";
+      derecha = `${nota}${eliminar}<button type="button" class="boton boton--peque" data-abrir="${escapar(t.id)}">Abrir</button>`;
     } else if (t.estado === "error") {
       derecha = `<span class="lista__estado lista__estado--error">${escapar(t.mensaje)}</span>
                  ${t.reintentable ? `<button type="button" class="boton-texto" data-reintentar="${escapar(t.id)}">Reintentar</button>` : ""}${eliminar}`;
     } else {
       derecha = `<span class="lista__estado">${textoEstado(t)}</span>`;
     }
-    filas.push(`<li><span class="lista__nombre">${escapar(t.nombre)}</span>${derecha}</li>`);
+    const donde = t.carpeta && !t.ausente ? `<small title="${escapar(t.carpeta)}">${escapar(t.carpeta)}</small>` : "";
+    filas.push(`<li><span class="lista__nombre">${escapar(t.nombre)}${donde}</span>${derecha}</li>`);
   }
   $("#lista").innerHTML = filas.join("") ||
     `<li class="lista__vacia">Aún no hay ninguna. Arrastra un vídeo al recuadro de arriba.</li>`;
@@ -230,11 +307,22 @@ $("#lista").addEventListener("click", async (e) => {
 
 let porEliminar = null;
 function preguntarEliminar(id) {
+  const trabajo = ultimoEstado.trabajos.find((t) => t.id === id);
+  if (trabajo?.ausente) { quitarAusente(id); return; }
   porEliminar = id;
-  $("#eliminar-nombre").textContent = `«${ultimoEstado.trabajos.find((t) => t.id === id)?.nombre || id}»`;
+  $("#eliminar-nombre").textContent = `«${trabajo?.nombre || id}»`;
   $("#dialogo-eliminar").returnValue = "";
   $("#dialogo-eliminar").showModal();
   $("#cancelar-eliminar").focus();
+}
+async function quitarAusente(id) {
+  try {
+    const { carpeta } = await api("eliminar/" + encodeURIComponent(id), { metodo: "POST" });
+    avisar(`Quitada de la lista. Sus archivos no se han borrado: siguen en ${carpeta} si esa carpeta existe.`);
+  } catch (error) {
+    avisar(error.message, true);
+  }
+  refrescar();
 }
 $("#cancelar-eliminar").addEventListener("click", () => $("#dialogo-eliminar").close());
 $("#dialogo-eliminar").addEventListener("close", async () => {
@@ -512,6 +600,18 @@ $("#word").addEventListener("click", async () => {
   }
 });
 
+$("#agentes").addEventListener("click", async () => {
+  const id = estado.vista.id;
+  try {
+    await colaEdiciones;
+    const { archivo } = await api("agentes/" + encodeURIComponent(id), { metodo: "POST" });
+    window.location.href = `/api/archivo/${encodeURIComponent(id)}/${encodeURIComponent(archivo)}?t=${encodeURIComponent(TOKEN)}`;
+    avisar("Archivo para agentes de IA descargado. También está en la carpeta, siempre al día con tus correcciones.");
+  } catch (error) {
+    avisar(error.message, true);
+  }
+});
+
 $("#abrir").addEventListener("click", async () => {
   try { await api("abrir/" + encodeURIComponent(estado.vista.id), { metodo: "POST" }); }
   catch (error) { avisar(error.message, true); }
@@ -712,17 +812,20 @@ function recordarMarca(casilla) {
 }
 
 // Propuestas que siguen teniendo sentido: si ya has cambiado esa frase, manda tu corrección.
+// Si la revisión se aplicó sola, son los cambios que siguen puestos y falta comprobar.
 function cambiosVigentes() {
   if (!estado.propuesta) return [];
+  const lado = estado.propuesta.aplicada ? "a" : "de";
   const de = [];
   for (const it of estado.vista.intervenciones) for (let j = 0; j < it.palabras.length; j++) de.push(it.h);
   return estado.propuesta.cambios.filter((c) => {
-    for (let i = c.desde; i <= c.hasta; i++) if (de[i] !== c.de) return false;
+    for (let i = c.desde; i <= c.hasta; i++) if (de[i] !== c[lado]) return false;
     return true;
   });
 }
 
 function nombresPorDecidir() {
+  if (estado.propuesta?.aplicada) return [];
   return (estado.propuesta?.nombres || []).filter((n) => {
     const h = estado.vista.hablantes.find((x) => x.n === n.hablante);
     return n.estado !== "nuevo" && h && h.nombre !== n.nombre;
@@ -734,7 +837,7 @@ const hayPendientes = () => cambiosVigentes().length > 0 || nombresPorDecidir().
 function marcarPendiente() {
   const hay = hayPendientes();
   $("#revisar").classList.toggle("pendiente", hay);
-  $("#revisar").title = hay ? "Hay propuestas de la IA sin revisar" : "";
+  $("#revisar").title = !hay ? "" : estado.propuesta.aplicada ? "Hay cambios de la IA sin comprobar" : "Hay propuestas de la IA sin revisar";
 }
 
 async function cargarPropuesta() {
@@ -764,7 +867,7 @@ $("#dialogo-envio").addEventListener("close", () => {
 
 function pintarEspera() {
   panel.hidden = false;
-  $("#panel-pie").hidden = true;
+  $("#panel-pie").hidden = $("#panel-pie-aplicada").hidden = true;
   $("#panel-cuerpo").innerHTML = `<div class="cargando"><span class="girando"></span>
     <p>Claude está leyendo la transcripción.<br>Puede tardar unos minutos. Mientras tanto puedes seguir trabajando.</p></div>`;
 }
@@ -821,8 +924,9 @@ function pintarPanel() {
   if (!vigentes.length && !porDecidir.length) {
     const puestos = p ? p.nombres.filter((n) => n.estado === "aplicado").length : 0;
     const inicio = puestos ? `Claude ha puesto el nombre de ${puestos} ${puestos === 1 ? "voz" : "voces"}. ` : "";
-    $("#panel-cuerpo").innerHTML = `<p class="vacio">${inicio}No quedan propuestas por revisar.</p>`;
-    $("#panel-pie").hidden = true;
+    $("#panel-cuerpo").innerHTML = `<p class="vacio">${inicio}No quedan ${p?.aplicada ? "cambios por comprobar" : "propuestas por revisar"}.</p>`;
+    $("#panel-pie").hidden = $("#panel-pie-aplicada").hidden = true;
+    marcarPropuestas();
     return;
   }
   const nombres = p.nombres.map((n) => {
@@ -845,20 +949,24 @@ function pintarPanel() {
   }).join("");
   const cambios = vigentes.map((c) => `
     <div class="propuesta-fila" data-ir="${c.desde}">
-      <input type="checkbox" data-cambio="${c.id}" ${marcado("cambio", c.id, true) ? "checked" : ""} aria-label="Aplicar este cambio">
+      ${p.aplicada ? `<span class="marca-ok" aria-hidden="true">✓</span>`
+        : `<input type="checkbox" data-cambio="${c.id}" ${marcado("cambio", c.id, true) ? "checked" : ""} aria-label="Aplicar este cambio">`}
       <span class="propuesta-fila__texto">«${escapar(c.texto.length > 140 ? c.texto.slice(0, 137) + "…" : c.texto)}»</span>
       <span class="propuesta-fila__meta">
         <button type="button" class="hora" data-desde="${c.inicio}">▶ ${reloj(c.inicio)}</button>
         <span class="cambio-hablante"><span style="--color:${color(c.de)}">${escapar(nombreDe(c.de))}</span> →
           <span style="--color:${color(c.a)}">${escapar(nombreDe(c.a))}</span></span>
         <span>${escapar(c.motivo)}</span>
+        ${p.aplicada ? `<button type="button" class="boton-texto boton-texto--peque" data-devolver="${c.id}">Devolver a ${escapar(nombreDe(c.de))}</button>` : ""}
       </span>
     </div>`).join("");
   $("#panel-cuerpo").innerHTML = `
-    <p class="secundario">Propuestas de ${escapar(p.modelo)}. Revisa cada una con ▶ y desmarca las que no compartas. Pulsa una frase para verla en el texto.</p>
+    <p class="secundario">${p.aplicada ? `Estos cambios los hizo ${escapar(p.modelo)} al terminar la transcripción y nadie los ha comprobado. Escucha cada uno con ▶ y devuelve los que no compartas.`
+      : `Propuestas de ${escapar(p.modelo)}. Revisa cada una con ▶ y desmarca las que no compartas. Pulsa una frase para verla en el texto.`}</p>
     ${nombres ? `<h3>Quién es quién</h3><div class="grupo">${nombres}</div>` : ""}
-    ${cambios ? `<h3>Frases de otra persona (${vigentes.length})</h3><div class="grupo">${cambios}</div>` : ""}`;
-  $("#panel-pie").hidden = false;
+    ${cambios ? `<h3>${p.aplicada ? "Frases que ha cambiado" : "Frases de otra persona"} (${vigentes.length})</h3><div class="grupo">${cambios}</div>` : ""}`;
+  $("#panel-pie").hidden = Boolean(p.aplicada);
+  $("#panel-pie-aplicada").hidden = !p.aplicada;
   contarMarcadas();
   marcarPropuestas();
 }
@@ -889,6 +997,13 @@ panel.addEventListener("change", (e) => {
   contarMarcadas();
 });
 panel.addEventListener("click", (e) => {
+  const devolver = e.target.closest("[data-devolver]");
+  if (devolver) {
+    const c = estado.propuesta.cambios.find((x) => x.id === Number(devolver.dataset.devolver));
+    devolver.disabled = true;
+    editar({ op: "asignar", desde: c.desde, hasta: c.hasta, hablante: c.de });
+    return;
+  }
   const fila = e.target.closest("[data-ir]");
   if (!fila || e.target.closest("input, button")) return;
   const span = document.querySelector(`span[data-i="${fila.dataset.ir}"]`);
@@ -915,7 +1030,7 @@ $("#panel-aplicar").addEventListener("click", async () => {
     contarMarcadas();
   }
 });
-$("#panel-descartar").addEventListener("click", async () => {
+async function cerrarRevision(mensaje) {
   const id = estado.vista.id;
   try {
     await api("descartar/" + encodeURIComponent(id), { metodo: "POST" });
@@ -927,7 +1042,9 @@ $("#panel-descartar").addEventListener("click", async () => {
   estado.propuesta = null;
   marcarPendiente();
   cerrarPanel();
-  avisar("Propuestas descartadas. No se ha cambiado nada.");
-});
+  avisar(mensaje);
+}
+$("#panel-descartar").addEventListener("click", () => cerrarRevision("Propuestas descartadas. No se ha cambiado nada."));
+$("#panel-comprobado").addEventListener("click", () => cerrarRevision("Hecho. El aviso ya no saldrá en el Word ni en el archivo para IA."));
 
 refrescar();

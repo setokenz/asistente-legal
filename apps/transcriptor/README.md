@@ -4,12 +4,14 @@
 
 - **Speakers.** Each voice gets a number (Hablante 1, 2, 3…). Name them afterwards (Magistrada, Letrado actor, Testigo…) without transcribing again.
 - **Fix who said what.** Speaker attribution is automatic and does make mistakes, mostly with distant voices and at turn changes. Reassign any stretch of time to the right person, again without transcribing again.
-- **AI review (optional).** Claude reads the transcript the way a lawyer would: it uses the turns the presiding judge gives out loud and who asks and who answers to name each voice and flag misattributed sentences. Each proposal comes with its reason; nothing changes until you accept it. Only the text is sent (never the audio), to Anthropic, and only when you ask.
+- **AI review (optional).** Claude reads the transcript the way a lawyer would: it uses the turns the presiding judge gives out loud and who asks and who answers to name each voice and flag misattributed sentences. Each proposal comes with its reason. Ask for it afterwards, or turn it on before transcribing so everything runs in one go; you then choose whether it only proposes changes or applies them. Applied changes stay listed until you check them, and the Word says so. Only the text is sent (never the audio), to Anthropic, and only if you turn it on.
 - **Listen while you read.** A player bar stays at the bottom; the word being spoken is highlighted in the text, which scrolls along. Space plays or pauses, the arrow keys jump 5 seconds, and the speed can be lowered for hard passages.
 - **Search and filter by person.** Accent-insensitive search with a hit counter, and chips to show only what one or more speakers said. «Descargar Word» then exports just those interventions. The AI review names the speakers automatically (names you typed yourself are kept).
 - **Case vocabulary.** Pass the names of parties, witnesses and companies and they come out spelled right.
 - **Doubtful words.** Words the engine is unsure of are highlighted in yellow. It also gets words wrong *without* doubting them, so check any passage against the recording before quoting it.
 - **Outputs.** Word, plain text, subtitles (.srt) and a .json with all the data.
+- **A file for AI agents.** `*.ia.json` has one turn per line with its timestamp and speaker, explains how to read it, and flags doubtful words and anything no person has checked. It is updated with every correction.
+- **Save it where you want.** The default is `Documents\Transcripciones`; you can pick another folder, such as the one for the case.
 
 > [!WARNING]
 > An automatic transcript is a working tool to find and read passages. It does not replace the recording and is not an official record.
@@ -29,7 +31,7 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 > [!IMPORTANT]
 > With the `deepgram` engine the recording is sent to a third party, a US company even when processing happens in the EU. A hearing contains personal data of the parties and witnesses: decide whether you may do that, and under what safeguards, before you do. The `local` engine avoids the issue.
 
-<a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.2.0/Transcriptor.zip"><strong>Download Transcriptor 0.2.0</strong></a> (only this app, about 50 KB)
+<a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.3.0/Transcriptor.zip"><strong>Download Transcriptor 0.3.0</strong></a> (only this app, about 50 KB)
 
 ### Use on Windows
 
@@ -37,17 +39,18 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 2. Unzip the download and double-click **Abrir Transcriptor.cmd**. The first time it installs what it needs. The app opens in your browser; keep the black window open while you use it.
 3. Click «Claves» and paste your Deepgram key, plus an Anthropic API key if you want the AI review. They are stored only on your computer.
 4. Optionally, type the names of the parties, witnesses and companies of the case.
-5. Drag the videos onto the dotted box. You can drop several at once (for example, the parts of one hearing).
-6. When a transcript is ready, click «Abrir»:
+5. Optionally, choose the AI review («Revisión con IA al terminar») and the folder («Elegir carpeta…»). Both are remembered.
+6. Drag the videos onto the dotted box. You can drop several at once (for example, the parts of one hearing).
+7. When a transcript is ready, click «Abrir»:
    - Name each speaker. ▶ plays the first time each one speaks.
    - If a paragraph belongs to someone else, change it in its drop-down.
    - If someone else starts talking in the middle of a paragraph, click the word where they start.
    - ▶ next to each paragraph plays the recording from that point.
    - «Revisión con IA» asks Claude for proposals; listen to each with ▶ and untick the ones you disagree with, or discard them all. A sentence you have already corrected yourself is never changed.
    - «Deshacer» undoes the last change.
-7. Click «Descargar Word».
+8. Click «Descargar Word», or «JSON para IA» for the file for AI agents.
 
-Everything is saved in `Documents\Transcripciones`, one folder per recording, with its sound (for listening while correcting) and its documents. The copy of the video is deleted as soon as its sound is extracted. If the app is closed halfway, the job shows up again in the list, ready to retry. «Eliminar» deletes a recording's sound, transcript and documents from the computer; your original video is never touched.
+Everything is saved in `Documents\Transcripciones` or the folder you choose, one folder per recording, with its sound (for listening while correcting) and its documents. The copy of the video is deleted as soon as its sound is extracted. If the app is closed halfway, the job shows up again in the list, ready to retry. «Eliminar» deletes a recording's sound, transcript and documents from the computer; your original video is never touched.
 
 The app runs on your own computer and only listens to it: it is not reachable from other computers.
 

@@ -4,9 +4,9 @@
 
 Escucha solo en 127.0.0.1 y exige en cada petición a /api un código que se
 genera al arrancar y va dentro de la página, para que ninguna web ajena pueda
-usarla. Cada transcripción se guarda en su propia carpeta dentro de
-Documentos/Transcripciones, con el sonido (para escucharlo al corregir) y los
-documentos. La copia del vídeo se borra en cuanto se extrae el sonido.
+usarla. Cada transcripción se guarda en su propia carpeta, dentro de
+Documentos/Transcripciones o de la que se elija, con el sonido (para escucharlo
+al corregir) y los documentos. La copia del vídeo se borra en cuanto se extrae el sonido.
 """
 
 from __future__ import annotations
@@ -29,12 +29,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
+from .agentes import escribir_agentes
 from .audio import ErrorAudio, extraer
 from .modelo import Transcripcion, ajustar_turnos, escribir_atomico
 from .motores.deepgram import ErrorDeepgram
 from .motores.local import ErrorLocal
 from .proceso import carpeta_trabajo, cargar_env, guardar_clave, hay_clave, transcribir_audio
-from .revision import NOMBRE_CLAVE_IA, ErrorRevision, aplicar, poner_nombres, revisar
+from .revision import NOMBRE_CLAVE_IA, ErrorRevision, aplicar, poner_nombres, revisar, vigentes
 from .salida import escribir_documentos, escribir_docx
 
 ESTATICOS = Path(__file__).resolve().parent / "interfaz"
@@ -48,12 +49,14 @@ PAGINA = {
 TIPOS = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".txt": "text/plain; charset=utf-8", ".srt": "application/x-subrip; charset=utf-8", ".flac": "audio/flac",
+    ".json": "application/json; charset=utf-8",
 }
 EXTENSIONES = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".mpg", ".mpeg", ".mts", ".wmv",
                ".mp3", ".wav", ".m4a", ".flac", ".ogg", ".opus", ".aac", ".wma"}
 MAX_DESHACER = 100
 MAX_RUTA = 255  # Windows no abre rutas de más de 260 caracteres
-ESPERADOS = (ValueError, ErrorAudio, ErrorDeepgram, ErrorLocal)  # fallos que ya se explican solos
+MODOS_REVISION = ("no", "proponer", "aplicar")  # qué hacer con la IA al terminar de transcribir
+ESPERADOS = (ValueError, ErrorAudio, ErrorDeepgram, ErrorLocal, ErrorRevision)  # fallos que ya se explican solos
 
 
 @dataclass
@@ -62,13 +65,17 @@ class Trabajo:
     nombre: str
     carpeta: Path
     base: str  # nombre de los documentos, sin extensión
-    estado: str = "en cola"  # subiendo, en cola, extrayendo, transcribiendo, lista, error
+    estado: str = "en cola"  # subiendo, en cola, extrayendo, transcribiendo, revisando, lista, error
     mensaje: str = ""
+    nota: str = ""  # lo que queda por hacer en una transcripción lista
+    nota_error: bool = False
     desde: float = field(default_factory=time.time)
     opciones: dict = field(default_factory=dict)
     historial: list = field(default_factory=list)  # (hablantes, nombres, propuesta de la IA)
     reintentable: bool = False
     revisando: bool = False
+    fuera: bool = False  # guardada en una carpeta elegida, no en la habitual
+    ausente: bool = False  # esa carpeta no se encuentra (disco o unidad de red sin conectar)
 
     @property
     def json(self) -> Path:
@@ -89,7 +96,9 @@ class Trabajo:
 
     def resumen(self) -> dict:
         return {"id": self.id, "nombre": self.nombre, "estado": self.estado, "mensaje": self.mensaje,
-                "segundos": round(time.time() - self.desde), "reintentable": self.reintentable}
+                "segundos": round(time.time() - self.desde), "reintentable": self.reintentable,
+                "nota": self.nota, "nota_error": self.nota_error, "ausente": self.ausente,
+                "carpeta": str(self.carpeta.parent) if self.fuera else ""}
 
 
 class Servicio:
@@ -100,30 +109,105 @@ class Servicio:
         self.cerrojo = threading.RLock()  # leer y guardar transcripciones
         self.cerrojo_documentos = threading.Lock()
         self.cola: queue.Queue[Trabajo] = queue.Queue()
+        self.ajustes = self._leer_ajustes()
         self._cargar_anteriores()
         threading.Thread(target=self._procesar, daemon=True).start()
+
+    # --- Ajustes ------------------------------------------------------------------
+
+    def _leer_ajustes(self) -> dict:
+        """Última carpeta y modo de revisión elegidos, y dónde está lo guardado fuera de la habitual."""
+        archivo = self.carpeta / ".ajustes.json"
+        datos: dict = {}
+        if archivo.exists():
+            try:
+                datos = json.loads(archivo.read_text(encoding="utf-8"))
+                if not isinstance(datos, dict):
+                    raise ValueError
+            except ValueError:
+                datos = {}
+                os.replace(archivo, archivo.with_name(".ajustes.dañado.json"))
+        modo = datos.get("revision")
+        return {"destino": str(datos.get("destino") or ""), "revision": modo if modo in MODOS_REVISION else "no",
+                "fuera": dict(datos.get("fuera") or {})}  # carpeta de la transcripción → nombre del vídeo
+
+    def _guardar_ajustes(self) -> None:
+        escribir_atomico(self.carpeta / ".ajustes.json", json.dumps(self.ajustes, ensure_ascii=False, indent=1))
+
+    def elegir_destino(self, texto: str) -> str:
+        """Fija dónde se guardan las próximas transcripciones. Vacío: la carpeta habitual."""
+        ruta = comprobar_carpeta(texto) if texto.strip() else self.carpeta
+        with self.cerrojo:
+            self.ajustes["destino"] = "" if _misma(ruta, self.carpeta) else str(ruta)
+            self._guardar_ajustes()
+        return self.destino
+
+    def elegir_revision(self, modo: str) -> None:
+        if modo not in MODOS_REVISION:
+            raise ValueError("Opción de revisión desconocida.")
+        with self.cerrojo:
+            self.ajustes["revision"] = modo
+            self._guardar_ajustes()
+
+    @property
+    def destino(self) -> str:
+        return self.ajustes["destino"] or str(self.carpeta)
+
+    def _olvidar(self, t: Trabajo) -> None:
+        if self.ajustes["fuera"].pop(str(t.carpeta), None) is not None:
+            self._guardar_ajustes()
 
     # --- Trabajos -----------------------------------------------------------------
 
     def _cargar_anteriores(self) -> None:
         for carpeta in self.carpeta.iterdir():
-            if not carpeta.is_dir():
+            if carpeta.is_dir():
+                t = self._cargar(carpeta)
+                if t is not None:
+                    self.trabajos[t.id] = t
+        # De las carpetas elegidas solo se miran las que creó el programa, nunca lo demás que haya.
+        for texto, nombre in list(self.ajustes["fuera"].items()):
+            carpeta = Path(texto)
+            try:
+                t = self._cargar(carpeta) if carpeta.is_dir() else self._ausente(carpeta, nombre)
+            except OSError:
+                t = self._ausente(carpeta, nombre)
+            if t is None:
+                del self.ajustes["fuera"][texto]
+                self._guardar_ajustes()
                 continue
-            archivo = next(iter(sorted(carpeta.glob("*.transcripcion.json"))), None)
-            t = self._interrumpido(carpeta) if archivo is None else self._terminado(carpeta, archivo)
-            if t is not None:
-                self.trabajos[t.id] = t
+            t.fuera = True
+            raiz, n = t.id, 2
+            while t.id in self.trabajos:
+                t.id, n = f"{raiz}_{n}", n + 1
+            self.trabajos[t.id] = t
+
+    def _cargar(self, carpeta: Path) -> Trabajo | None:
+        archivo = next(iter(sorted(carpeta.glob("*.transcripcion.json"))), None)
+        return self._interrumpido(carpeta) if archivo is None else self._terminado(carpeta, archivo)
+
+    def _ausente(self, carpeta: Path, nombre: str) -> Trabajo:
+        return Trabajo(carpeta.name, nombre, carpeta, f"{carpeta.name}.transcripcion", "error",
+                       f"No encuentro su carpeta: {carpeta}. Si está en un disco o en una unidad de red, conéctalo "
+                       "y vuelve a abrir el programa.", desde=0, ausente=True)
 
     def _terminado(self, carpeta: Path, archivo: Path) -> Trabajo:
         t = Trabajo(carpeta.name, carpeta.name, carpeta, archivo.stem, "lista", desde=archivo.stat().st_mtime)
         try:
-            t.nombre = Transcripcion.cargar(archivo).origen
+            tr = Transcripcion.cargar(archivo)
+            t.nombre = tr.origen
+            self._poner_nota(t, tr, self.propuesta(t))
         except Exception:
             # Antes no aparecía en la lista, como si se hubiera borrado.
             t.estado, t.mensaje = "error", "El archivo de la transcripción está dañado."
             t.reintentable = t.audio.exists()
             if t.reintentable:
                 t.mensaje += " «Reintentar» vuelve a transcribir el sonido, sin tus correcciones."
+            return t
+        if t.ficha.exists():  # se cerró con la transcripción hecha, durante la revisión automática
+            if not (carpeta / "revision.json").exists():
+                t.nota, t.nota_error = "Sin la revisión con IA: el programa se cerró antes. Pídela al abrirla.", True
+            t.ficha.unlink()
         return t
 
     def _interrumpido(self, carpeta: Path) -> Trabajo | None:
@@ -151,24 +235,35 @@ class Servicio:
                      "Se quedó a medias en una versión anterior. Elimínalo y vuelve a arrastrar el vídeo.")
         return t
 
-    def nuevo(self, nombre: str, opciones: dict) -> Trabajo:
+    def nuevo(self, nombre: str, opciones: dict, destino: str = "") -> Trabajo:
         nombre = Path(nombre).name or "grabacion"
-        raiz = re.sub(r"[^\w.-]+", "_", Path(nombre).stem)[:60].strip("._") or "grabacion"
+        padre = comprobar_carpeta(destino) if destino else self.carpeta
+        fuera = not _misma(padre, self.carpeta)
+        padre = padre if fuera else self.carpeta
+        # Lo que cabe para los nombres: el más largo es «carpeta/id_2/nombre.transcripcion.filtrado (20).docx».
+        hueco = MAX_RUTA - len(str(padre.resolve())) - len("/_99/.transcripcion.filtrado (20).docx")
+        if hueco < 24:
+            raise ValueError("La ruta de esa carpeta es demasiado larga para Windows. Elige otra más corta.")
+        raiz = re.sub(r"[^\w.-]+", "_", Path(nombre).stem)[:min(60, hueco // 2)].strip("._") or "grabacion"
         with self.cerrojo:
             identificador, n = raiz, 2
-            while identificador in self.trabajos or (self.carpeta / identificador).exists():
+            while identificador in self.trabajos or (padre / identificador).exists():
                 identificador, n = f"{raiz}_{n}", n + 1
-            carpeta = self.carpeta / identificador
+            carpeta = padre / identificador
             carpeta.mkdir(parents=True)
-            base = (Path(nombre).stem[:80].rstrip(" .") or "grabacion") + ".transcripcion"
-            t = Trabajo(identificador, nombre, carpeta, base, "subiendo", opciones=opciones)
+            base = (Path(nombre).stem[:min(80, hueco - len(raiz))].rstrip(" .") or "grabacion") + ".transcripcion"
+            t = Trabajo(identificador, nombre, carpeta, base, "subiendo", opciones=opciones, fuera=fuera)
             escribir_atomico(t.ficha, json.dumps({"nombre": nombre, "base": base, "opciones": opciones},
                                                  ensure_ascii=False))
             self.trabajos[identificador] = t
+            if fuera:
+                self.ajustes["fuera"][str(carpeta)] = nombre
+                self._guardar_ajustes()
         return t
 
     def encolar(self, t: Trabajo) -> None:
         t.estado, t.mensaje, t.desde, t.reintentable = "en cola", "", time.time(), False
+        t.nota, t.nota_error = "", False
         self.cola.put(t)
 
     def reintentar(self, t: Trabajo) -> None:
@@ -212,13 +307,35 @@ class Servicio:
             o.get("terminos") or None, o.get("servidor", "eu"), not o.get("permitir_mejora", False),
             o.get("hablantes"), aviso=aviso,
         )
+        modo = o.get("revision", "no")
         with self.cerrojo:
-            transcripcion.guardar(t.json)
+            self._guardar(t, transcripcion)
+            if modo == "no":
+                t.ficha.unlink(missing_ok=True)
+        self._documentos_al_terminar(t)  # antes de la revisión: si falla, ya está todo lo demás
+        if modo != "no":
+            self._revisar_al_terminar(t, modo == "aplicar")
             t.ficha.unlink(missing_ok=True)
+
+    def _documentos_al_terminar(self, t: Trabajo) -> None:
         try:
-            escribir_documentos(transcripcion, t.carpeta, t.base)
+            self.documentos(t)
         except Exception:  # la transcripción ya está guardada; el Word se genera al pedirlo
             traceback.print_exc()
+
+    def _revisar_al_terminar(self, t: Trabajo, aplicarla: bool) -> None:
+        """Revisión con IA pedida antes de transcribir. Si falla, la transcripción queda lista igual."""
+        t.estado, t.mensaje, t.desde = "revisando", "Claude revisa quién habla…", time.time()
+        try:
+            propuesta = self.revisar(t)
+            if aplicarla and propuesta["cambios"]:
+                self.editar(t, {"op": "revision", "cambios": [c["id"] for c in propuesta["cambios"]]}, automatica=True)
+        except Exception as error:
+            if not isinstance(error, ESPERADOS):
+                traceback.print_exc()
+            t.nota, t.nota_error = f"Transcrita, pero sin la revisión con IA. {error}", True
+            return
+        self._documentos_al_terminar(t)
 
     def trabajo(self, identificador: str) -> Trabajo:
         t = self.trabajos.get(identificador)
@@ -255,20 +372,47 @@ class Servicio:
         with self.cerrojo, self.cerrojo_documentos:
             if t.estado not in ("lista", "error") or t.revisando:
                 raise ValueError("Espera a que termine para eliminarla.")
-            quedan = self._borrar_archivos(t)
+            quedan = False if t.ausente else self._borrar_archivos(t)
             del self.trabajos[t.id]
+            self._olvidar(t)
         return quedan
 
     def descartar_subida(self, t: Trabajo) -> None:
         with self.cerrojo:
             self.trabajos.pop(t.id, None)
             self._borrar_archivos(t)
+            self._olvidar(t)
 
     # --- Edición ------------------------------------------------------------------
 
     def _leer(self, t: Trabajo) -> Transcripcion:
         with self.cerrojo:
             return Transcripcion.cargar(t.json)
+
+    def _guardar(self, t: Trabajo, tr: Transcripcion) -> None:
+        tr.guardar(t.json)
+        self._al_dia(t, tr)
+
+    def _al_dia(self, t: Trabajo, tr: Transcripcion | None = None) -> None:
+        """Pone al día lo que depende de la transcripción: la nota de la lista y el archivo para agentes."""
+        with self.cerrojo:
+            tr = tr or self._leer(t)
+            propuesta = self.propuesta(t)
+            self._poner_nota(t, tr, propuesta)
+            try:
+                escribir_agentes(tr, t.carpeta / f"{t.base}.ia.json", propuesta)
+            except OSError:  # abierto en otro programa: la corrección ya está guardada, que es lo que importa
+                traceback.print_exc()
+
+    def _poner_nota(self, t: Trabajo, tr: Transcripcion, propuesta: dict | None) -> None:
+        n = len(vigentes(tr, propuesta))
+        if not n:
+            t.nota = ""
+        elif propuesta.get("aplicada"):
+            t.nota = "1 cambio de la IA sin comprobar" if n == 1 else f"{n} cambios de la IA sin comprobar"
+        else:
+            t.nota = "1 propuesta de la IA por revisar" if n == 1 else f"{n} propuestas de la IA por revisar"
+        t.nota_error = False
 
     def vista(self, t: Trabajo) -> dict:
         tr = self._leer(t)
@@ -294,7 +438,8 @@ class Servicio:
         t.historial.append(antes)
         del t.historial[:-MAX_DESHACER]
 
-    def editar(self, t: Trabajo, orden: dict) -> dict:
+    def editar(self, t: Trabajo, orden: dict, automatica: bool = False) -> dict:
+        """Hace un cambio. `automatica`: es la revisión con IA aplicada sola, y se anota para comprobarla."""
         with self.cerrojo:
             tr = self._leer(t)
             op = orden.get("op")
@@ -305,9 +450,9 @@ class Servicio:
                 for p, h in zip(tr.palabras, hablantes):
                     p.hablante = h
                 tr.nombres = dict(nombres)
-                tr.guardar(t.json)
                 if propuesta is not None:  # se deshace una revisión aplicada: vuelven sus propuestas
                     self._guardar_propuesta(t, propuesta)
+                self._guardar(t, tr)
                 t.historial.pop()
                 return self.vista(t)
 
@@ -325,8 +470,8 @@ class Servicio:
             elif op == "revision":
                 if propuesta is None:
                     raise ValueError("No hay ninguna revisión pendiente.")
-                aplicar(tr, propuesta, [int(x) for x in orden.get("cambios", [])],
-                        [int(x) for x in orden.get("nombres", [])])
+                hecho = aplicar(tr, propuesta, [int(x) for x in orden.get("cambios", [])],
+                                [int(x) for x in orden.get("nombres", [])])
             elif op == "nombre":
                 clave, nombre = str(int(orden["hablante"])), str(orden.get("nombre", "")).strip()
                 if nombre:
@@ -337,8 +482,11 @@ class Servicio:
                 raise ValueError("Operación desconocida.")
             tr.guardar(t.json)
             self._anotar(t, antes)  # solo si el cambio se ha hecho
-            if op == "revision":
-                self.descartar_propuesta(t)
+            if op == "revision" and automatica:
+                self._guardar_propuesta(t, hecho)
+            elif op == "revision":
+                (t.carpeta / "revision.json").unlink(missing_ok=True)
+            self._al_dia(t, tr)
             return self.vista(t)
 
     def propuesta(self, t: Trabajo) -> dict | None:
@@ -355,6 +503,7 @@ class Servicio:
     def descartar_propuesta(self, t: Trabajo) -> None:
         with self.cerrojo:
             (t.carpeta / "revision.json").unlink(missing_ok=True)
+            self._al_dia(t)
 
     def revisar(self, t: Trabajo) -> dict:
         cargar_env()
@@ -376,20 +525,22 @@ class Servicio:
                     tr.guardar(t.json)
                     self._anotar(t, antes)
                 self._guardar_propuesta(t, propuesta)
+                self._al_dia(t, tr)
             return propuesta
         finally:
             t.revisando = False
 
     def documentos(self, t: Trabajo, solo: set[int] | None = None) -> Path:
         """Genera los documentos (o el Word solo con unas personas) y devuelve la ruta del Word."""
-        tr = self._leer(t)
+        with self.cerrojo:
+            tr, propuesta = self._leer(t), self.propuesta(t)
         with self.cerrojo_documentos:
             if not solo:
-                return escribir_documentos(tr, t.carpeta, t.base)[0]
+                return escribir_documentos(tr, t.carpeta, t.base, propuesta)[0]
             nombres = "-".join(re.sub(r"[^\w]+", "_", tr.nombre(h)).strip("_") for h in sorted(solo))
             hueco = MAX_RUTA - len(str((t.carpeta / t.base).resolve())) - len(". (20).docx")
             nombres = nombres[:max(0, min(80, hueco))].strip("_-") or "filtrado"
-            return escribir_docx(tr, t.carpeta / f"{t.base}.{nombres}.docx", solo)
+            return escribir_docx(tr, t.carpeta / f"{t.base}.{nombres}.docx", solo, propuesta)
 
 
 class Manejador(BaseHTTPRequestHandler):
@@ -460,13 +611,23 @@ class Manejador(BaseHTTPRequestHandler):
             if metodo == "GET" and partes[1:] == ["estado"]:
                 trabajos = sorted(list(s.trabajos.values()), key=lambda t: t.desde, reverse=True)
                 return self._json({"clave": hay_clave(), "clave_ia": hay_clave(NOMBRE_CLAVE_IA),
-                                   "carpeta": str(s.carpeta), "version": __version__,
+                                   "carpeta": str(s.carpeta), "destino": s.destino,
+                                   "revision": s.ajustes["revision"], "version": __version__,
                                    "trabajos": [t.resumen() for t in trabajos]})
             if metodo == "POST" and partes[1:] == ["clave"]:
                 datos = self._leer_json()
                 nombre = NOMBRE_CLAVE_IA if datos.get("servicio") == "anthropic" else "DEEPGRAM_API_KEY"
                 guardar_clave(str(datos.get("clave", "")), nombre)
                 return self._json({"guardada": nombre})
+            if metodo == "POST" and partes[1:] == ["destino"]:
+                datos = self._leer_json()
+                if datos.get("ventana"):  # abre la ventana de Windows para elegirla
+                    elegida = elegir_carpeta(s.destino)
+                    return self._json({"destino": s.elegir_destino(elegida) if elegida else None})
+                return self._json({"destino": s.elegir_destino(str(datos.get("carpeta", "")))})
+            if metodo == "POST" and partes[1:] == ["ajustes"]:
+                s.elegir_revision(str(self._leer_json().get("revision", "")))
+                return self._json({"ok": True})
             if metodo == "POST" and partes[1:] == ["subir"]:
                 return self._subir(consulta)
             if ruta == ("transcripcion",) and len(partes) == 3:
@@ -492,6 +653,12 @@ class Manejador(BaseHTTPRequestHandler):
                     return self._error(409, "Esta transcripción aún no está lista.")
                 solo = {int(h) for h in self._leer_json().get("hablantes", [])}
                 return self._json({"docx": s.documentos(t, solo).name})
+            if metodo == "POST" and ruta == ("agentes",) and len(partes) == 3:
+                t = s.trabajo(partes[2])
+                if t.estado != "lista":
+                    return self._error(409, "Esta transcripción aún no está lista.")
+                s._al_dia(t)
+                return self._json({"archivo": f"{t.base}.ia.json"})
             if metodo == "POST" and ruta == ("reintentar",) and len(partes) == 3:
                 t = s.trabajo(partes[2])
                 s.reintentar(t)
@@ -511,7 +678,8 @@ class Manejador(BaseHTTPRequestHandler):
                 t = s.trabajo(partes[2])
                 # Solo los documentos de esta transcripción, por su nombre exacto.
                 destino = next((a for a in t.carpeta.iterdir() if a.name == partes[3]
-                                and a.name.startswith(t.base) and a.suffix in (".docx", ".txt", ".srt")), None)
+                                and a.name.startswith(t.base) and a.name.endswith((".docx", ".txt", ".srt", ".ia.json"))),
+                               None)
                 if destino is None:
                     return self._error(404, "No existe ese documento.")
                 nombre = urllib.parse.quote(destino.name)
@@ -519,6 +687,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._error(404, "No existe.")
         except (ConnectionError, TimeoutError):
             self.close_connection = True  # el navegador ha cortado; no hay a quién responder
+        except SinVentana as error:
+            self._error(501, str(error))
         except LookupError as error:
             self._error(404, str(error))
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
@@ -534,6 +704,7 @@ class Manejador(BaseHTTPRequestHandler):
             self._descartar_cuerpo()
             return self._error(400, f"«{nombre}» no parece un vídeo ni un audio.")
         opciones = json.loads((consulta.get("opciones") or ["{}"])[0])
+        destino = str(opciones.get("carpeta") or "")
         opciones = {
             "terminos": [t.strip() for t in str(opciones.get("terminos", "")).replace("\n", ",").split(",")
                          if t.strip()][:100],
@@ -542,8 +713,13 @@ class Manejador(BaseHTTPRequestHandler):
             "motor": "local" if opciones.get("motor") == "local" else "deepgram",
             "hablantes": int(opciones["hablantes"]) if str(opciones.get("hablantes") or "").isdigit() else None,
             "realzar": bool(opciones.get("realzar")),
+            "revision": opciones["revision"] if opciones.get("revision") in MODOS_REVISION else "no",
         }
-        t = self.servicio.nuevo(nombre, opciones)
+        try:
+            t = self.servicio.nuevo(nombre, opciones, destino)
+        except (ValueError, OSError) as error:
+            self._descartar_cuerpo()
+            return self._error(400, str(error))
         parcial = t.carpeta / "subida.parcial"
         restante = int(self.headers.get("Content-Length") or 0)
         try:
@@ -627,6 +803,71 @@ class Manejador(BaseHTTPRequestHandler):
                     restante -= len(bloque)
             except ConnectionError:
                 self.close_connection = True  # el reproductor cancela peticiones al saltar de minuto
+
+
+def _misma(a: Path, b: Path) -> bool:
+    return os.path.normcase(a.resolve()) == os.path.normcase(b.resolve())
+
+
+def comprobar_carpeta(texto: str) -> Path:
+    """La carpeta elegida, si existe y se puede escribir en ella."""
+    ruta = Path(texto.strip().strip('"')).expanduser()
+    if not ruta.is_absolute():
+        raise ValueError("Escribe la ruta completa de la carpeta, por ejemplo C:\\Clientes\\Vista.")
+    try:
+        existe = ruta.is_dir()
+    except OSError:
+        existe = False
+    if not existe:
+        raise ValueError(f"No encuentro la carpeta «{ruta}». Comprueba que existe y que su disco está conectado.")
+    prueba = ruta / f".transcriptor-{secrets.token_hex(4)}.tmp"
+    try:
+        prueba.touch()
+        prueba.unlink()
+    except OSError:
+        raise ValueError(f"No tengo permiso para guardar en «{ruta}». Elige otra carpeta.") from None
+    return ruta
+
+
+# Va en un proceso aparte porque la ventana de elegir carpeta no convive bien con el servidor.
+VENTANA_CARPETA = """
+import sys
+try:
+    import ctypes
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+except Exception:
+    pass
+import tkinter
+from tkinter import filedialog
+raiz = tkinter.Tk()
+raiz.withdraw()
+raiz.attributes("-topmost", True)
+raiz.update()
+raiz.focus_force()
+elegida = filedialog.askdirectory(parent=raiz, initialdir=sys.argv[1], mustexist=True,
+                                  title="Elige dónde guardar las transcripciones")
+sys.stdout.buffer.write(str(elegida or "").encode("utf-8"))
+"""
+_ventana_abierta = threading.Lock()
+
+
+def elegir_carpeta(inicial: str) -> str:
+    """Abre la ventana del sistema para elegir carpeta. Devuelve "" si se cancela."""
+    if not _ventana_abierta.acquire(blocking=False):
+        raise ValueError("La ventana para elegir carpeta ya está abierta. Mira detrás del navegador.")
+    try:
+        r = subprocess.run([sys.executable, "-c", VENTANA_CARPETA, inicial], capture_output=True, timeout=900)
+    except (OSError, subprocess.TimeoutExpired):
+        r = None
+    finally:
+        _ventana_abierta.release()
+    if r is None or r.returncode != 0:
+        raise SinVentana("No se ha podido abrir la ventana para elegir carpeta. Escribe aquí su ruta.")
+    return r.stdout.decode("utf-8").strip()
+
+
+class SinVentana(Exception):
+    """El sistema no puede mostrar la ventana de elegir carpeta (falta tkinter o no hay pantalla)."""
 
 
 def _abrir_carpeta(carpeta: Path) -> None:

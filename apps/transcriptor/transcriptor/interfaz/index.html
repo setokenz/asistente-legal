@@ -51,6 +51,23 @@
         <span class="secundario">Solo si en una primera pasada faltan palabras: puede confundir hablantes.</span></span>
       <input type="checkbox" class="interruptor" id="realzar">
     </label>
+    <label class="fila">
+      <span class="fila__etiqueta">Revisión con IA al terminar
+        <span class="secundario" id="nota-revision"></span></span>
+      <select id="revision">
+        <option value="no">No</option>
+        <option value="proponer">Sí, y reviso yo las propuestas</option>
+        <option value="aplicar">Sí, y aplica los cambios</option>
+      </select>
+    </label>
+    <div class="fila">
+      <span class="fila__etiqueta fila__etiqueta--ruta">Dónde se guarda
+        <span class="secundario ruta" id="destino"></span></span>
+      <span class="fila__botones">
+        <button type="button" class="boton-texto" id="destino-habitual" hidden>Usar la habitual</button>
+        <button type="button" class="boton boton--suave" id="destino-elegir">Elegir carpeta…</button>
+      </span>
+    </div>
   </section>
 
   <label class="zona" id="zona" tabindex="0">
@@ -75,6 +92,7 @@
         <button type="button" class="boton-texto" id="ajustar" title="Corrige frases partidas entre dos hablantes y devuelve los «Sí.» y «No.» a quien responde">Ajuste automático</button>
         <button type="button" class="boton-texto" id="deshacer" disabled>Deshacer</button>
         <button type="button" class="boton-texto" id="abrir">Carpeta</button>
+        <button type="button" class="boton-texto" id="agentes" title="Descarga la transcripción en un archivo .json preparado para dárselo a un agente de IA">JSON para IA</button>
         <button type="button" class="boton" id="word">Descargar Word</button>
       </div>
     </div>
@@ -141,6 +159,9 @@
     <button type="button" class="boton-texto boton-texto--peligro" id="panel-descartar" title="Quita todas las propuestas sin cambiar nada. Podrás pedir otra revisión.">Descartar</button>
     <button type="button" class="boton" id="panel-aplicar">Aplicar</button>
   </div>
+  <div class="panel__pie panel__pie--final" id="panel-pie-aplicada" hidden>
+    <button type="button" class="boton" id="panel-comprobado" title="Quita el aviso de cambios sin comprobar. No cambia nada del texto.">Ya los he comprobado</button>
+  </div>
 </aside>
 
 <div class="menu" id="menu" role="menu" hidden></div>
@@ -185,6 +206,22 @@
     <div class="dialogo__botones">
       <button type="button" class="boton-texto" id="cancelar-eliminar">Cancelar</button>
       <button type="submit" class="boton boton--peligro" id="confirmar-eliminar" value="si">Eliminar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dialogo-destino">
+  <form method="dialog" id="form-destino">
+    <h2>Dónde se guarda</h2>
+    <label class="campo">
+      <span class="fila__etiqueta">Ruta de la carpeta</span>
+      <input type="text" id="destino-ruta" autocomplete="off" spellcheck="false" placeholder="C:\Clientes\Vista">
+    </label>
+    <p class="secundario">En el Explorador de Windows, abre la carpeta, pulsa en la barra de direcciones y copia su ruta.</p>
+    <p class="error" id="error-destino"></p>
+    <div class="dialogo__botones">
+      <button type="button" class="boton-texto" id="cancelar-destino">Cancelar</button>
+      <button type="submit" class="boton">Usar esta carpeta</button>
     </div>
   </form>
 </dialog>

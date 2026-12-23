@@ -220,8 +220,21 @@ def poner_nombres(t: Transcripcion, propuesta: dict) -> int:
     return puestos
 
 
-def aplicar(t: Transcripcion, propuesta: dict, cambios: list[int], nombres: list[int]) -> int:
-    """Aplica las propuestas elegidas. Devuelve cuántas palabras cambian de hablante.
+def vigentes(t: Transcripcion, propuesta: dict | None) -> list[dict]:
+    """Cambios que quedan por comprobar: los que quien revisa no ha tocado por su cuenta.
+
+    Si la revisión ya se aplicó sola, son las frases que siguen donde las puso la IA; si está
+    pendiente, las que siguen donde estaban cuando hizo la propuesta.
+    """
+    if not propuesta:
+        return []
+    lado = "a" if propuesta.get("aplicada") else "de"
+    return [c for c in propuesta.get("cambios", [])
+            if all(p.hablante == c[lado] for p in t.palabras[c["desde"]:c["hasta"] + 1])]
+
+
+def aplicar(t: Transcripcion, propuesta: dict, cambios: list[int], nombres: list[int]) -> dict:
+    """Aplica las propuestas elegidas y devuelve lo que se ha cambiado, con los números definitivos.
 
     Una frase que quien revisa ya ha cambiado desde la propuesta se deja como está: su
     corrección manda. Las personas nuevas reciben un número libre y el nombre propuesto en
@@ -232,7 +245,7 @@ def aplicar(t: Transcripcion, propuesta: dict, cambios: list[int], nombres: list
         {c["de"] for c in propuesta["cambios"]} | {c["a"] for c in propuesta["cambios"]}
         | set(t.hablantes())) - {n["hablante"] for n in propuesta["nombres"] if n.get("estado") == "nuevo"}
     numeros: dict[int, int] = {}  # número que propuso la IA para una persona nueva → el definitivo
-    movidas = 0
+    hechos = []
     for c in propuesta.get("cambios", []):
         tramo = t.palabras[c["desde"]:c["hasta"] + 1]
         if c["id"] not in elegidos or any(p.hablante != c["de"] for p in tramo):
@@ -244,10 +257,13 @@ def aplicar(t: Transcripcion, propuesta: dict, cambios: list[int], nombres: list
             destino = numeros[destino]
         for p in tramo:
             p.hablante = destino
-        movidas += len(tramo)
+        hechos.append({**c, "a": destino})
+    puestos = [n for n in propuesta.get("nombres", []) if n.get("estado") == "aplicado"]
     for n in propuesta.get("nombres", []):
         if n["hablante"] in numeros:
             t.nombres[str(numeros[n["hablante"]])] = n["nombre"]
+            puestos.append({**n, "hablante": numeros[n["hablante"]], "estado": "aplicado"})
         elif n["hablante"] in nombres and n["hablante"] in existentes:
             t.nombres[str(n["hablante"])] = n["nombre"]
-    return movidas
+    return {"modelo": propuesta.get("modelo", ""), "aplicada": True, "cambios": hechos, "nombres": puestos,
+            "existentes": t.hablantes()}

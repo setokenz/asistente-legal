@@ -1,11 +1,13 @@
-"""Escribe la transcripción en Word, texto plano y subtítulos."""
+"""Escribe la transcripción en Word, texto plano, subtítulos y el archivo para agentes de IA."""
 
 from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
 
+from .agentes import escribir_agentes
 from .modelo import Transcripcion, reloj
+from .revision import vigentes
 
 FUENTE = "Avenir Next LT Pro Light"
 AVISO = (
@@ -26,12 +28,13 @@ def escribir_todo(t: Transcripcion, carpeta: Path, base: str) -> list[Path]:
     return [*escribir_documentos(t, carpeta, base), datos]
 
 
-def escribir_documentos(t: Transcripcion, carpeta: Path, base: str) -> list[Path]:
-    """Genera Word, texto y subtítulos. No toca el .json, que puede estar corrigiéndose."""
+def escribir_documentos(t: Transcripcion, carpeta: Path, base: str, propuesta: dict | None = None) -> list[Path]:
+    """Genera Word, texto, subtítulos y el .ia.json. No toca el .json, que puede estar corrigiéndose."""
     texto, srt = carpeta / f"{base}.txt", carpeta / f"{base}.srt"
     texto.write_text(texto_plano(t), encoding="utf-8")
     srt.write_text(subtitulos(t), encoding="utf-8")
-    return [escribir_docx(t, carpeta / f"{base}.docx"), texto, srt]
+    agentes = escribir_agentes(t, carpeta / f"{base}.ia.json", propuesta)
+    return [escribir_docx(t, carpeta / f"{base}.docx", propuesta=propuesta), texto, srt, agentes]
 
 
 def texto_plano(t: Transcripcion) -> str:
@@ -62,13 +65,16 @@ def subtitulos(t: Transcripcion, maximo_palabras: int = 12, maximo_segundos: flo
     return "\n".join(bloques)
 
 
-def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None) -> Path:
+def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None,
+                 propuesta: dict | None = None) -> Path:
     """Escribe el Word y devuelve su ruta. Con `solo`, únicamente lo que dicen esos hablantes."""
     from docx import Document
     from docx.enum.text import WD_COLOR_INDEX
     from docx.oxml.ns import qn
     from docx.shared import Pt, RGBColor
 
+    # Lo que la IA cambió por su cuenta y nadie ha comprobado se dice en el propio documento.
+    sin_comprobar = len(vigentes(t, propuesta)) if propuesta and propuesta.get("aplicada") else 0
     doc = Document()
     for nombre in ("Normal", "Title", "Heading 1"):
         estilo = doc.styles[nombre]
@@ -90,6 +96,8 @@ def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None) ->
         *([("Contenido", "solo las intervenciones de " + ", ".join(t.nombre(h) for h in sorted(solo)))] if solo else []),
         ("Sistema", f"{t.motor} ({t.modelo})"),
         *([("Fecha de la transcripción", date.fromisoformat(t.fecha).strftime("%d/%m/%Y"))] if t.fecha else []),
+        *([("Revisión con IA", f"{sin_comprobar} " + ("frase cambiada" if sin_comprobar == 1 else "frases cambiadas")
+            + " de persona automáticamente, sin comprobar")] if sin_comprobar else []),
         ("Documento generado el", date.today().strftime("%d/%m/%Y")),
     ):
         ficha.add_run(f"{etiqueta}: ").bold = True
