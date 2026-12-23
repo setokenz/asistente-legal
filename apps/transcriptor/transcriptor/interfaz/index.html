@@ -88,6 +88,7 @@
     <div class="ancho barra-herr__fila">
       <button type="button" class="boton-texto boton-texto--volver" id="volver">Transcripciones</button>
       <div class="barra-herr__acciones">
+        <button type="button" class="boton-texto" id="preguntar" title="Resúmenes, contradicciones y cualquier pregunta sobre lo que se dijo, con su cita y su minuto">Preguntar</button>
         <button type="button" class="boton boton--suave" id="revisar">Revisión con IA</button>
         <button type="button" class="boton-texto" id="ajustar" title="Corrige frases partidas entre dos hablantes y devuelve los «Sí.» y «No.» a quien responde">Ajuste automático</button>
         <button type="button" class="boton-texto" id="deshacer" disabled>Deshacer</button>
@@ -164,6 +165,25 @@
   </div>
 </aside>
 
+<aside class="panel" id="preguntas" aria-labelledby="preguntas-titulo" hidden>
+  <div class="panel__cabecera">
+    <h2 id="preguntas-titulo">Preguntar</h2>
+    <button type="button" class="boton-texto" id="preguntas-cerrar">Cerrar</button>
+  </div>
+  <div class="panel__cuerpo" id="preguntas-cuerpo"></div>
+  <form class="consulta" id="consulta">
+    <label class="consulta__sobre">Sobre
+      <select id="consulta-persona"></select>
+    </label>
+    <div class="chips" id="consulta-botones" role="group" aria-label="Preguntas preparadas"></div>
+    <div class="consulta__caja">
+      <textarea id="consulta-texto" rows="2" maxlength="2000" aria-label="Tu pregunta"></textarea>
+      <button type="submit" class="boton" id="consulta-enviar">Preguntar</button>
+    </div>
+    <p class="secundario">Cada pregunta envía a Anthropic el texto completo de la transcripción, no el sonido.</p>
+  </form>
+</aside>
+
 <div class="menu" id="menu" role="menu" hidden></div>
 
 <dialog id="dialogo-claves">
@@ -176,7 +196,7 @@
     </label>
     <label class="campo">
       <span class="fila__etiqueta">Anthropic (Claude) <span class="estado-clave" id="estado-anthropic"></span></span>
-      <input type="password" id="clave-anthropic" autocomplete="off" placeholder="Para la revisión con IA · console.anthropic.com">
+      <input type="password" id="clave-anthropic" autocomplete="off" placeholder="Para la revisión con IA y las preguntas · platform.claude.com">
     </label>
     <p class="error" id="error-claves"></p>
     <div class="dialogo__botones">

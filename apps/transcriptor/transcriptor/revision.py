@@ -12,6 +12,7 @@ sin que la persona que revisa las acepte.
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from typing import Callable
 
 from .modelo import Palabra, Transcripcion, abre_frase, cierra_frase, reloj
@@ -116,15 +117,45 @@ def mensaje(t: Transcripcion, trozos: list[dict]) -> str:
     return "\n".join(lineas)
 
 
-def llamar_claude(sistema: str, texto: str, clave: str) -> str:
-    """Pide la revisión a Claude y devuelve el JSON de respuesta como texto."""
+def cliente_claude(clave: str):
     try:
         import anthropic
     except ImportError as error:
         raise ErrorRevision('Falta un componente. Ejecuta: py -m pip install anthropic') from error
+    return anthropic.Anthropic(api_key=clave)
 
-    cliente = anthropic.Anthropic(api_key=clave)
+
+@contextmanager
+def errores_claude():
+    """Explica en español los fallos al hablar con Anthropic."""
+    import anthropic
+
     try:
+        yield
+    except anthropic.AuthenticationError as error:
+        raise ErrorRevision("La clave de Anthropic no es válida.") from error
+    except anthropic.PermissionDeniedError as error:
+        raise ErrorRevision("La clave de Anthropic no tiene permiso para usar este modelo.") from error
+    except anthropic.RateLimitError as error:
+        raise ErrorRevision("Anthropic está recibiendo demasiadas peticiones; prueba en unos minutos.") from error
+    except anthropic.APIStatusError as error:
+        if "credit balance" in str(error.message).lower():
+            raise ErrorRevision("Tu cuenta de Anthropic no tiene saldo. Añádelo en platform.claude.com, en «Billing».") from error
+        raise ErrorRevision(f"Anthropic ha respondido con el error {error.status_code}: {error.message}") from error
+    except anthropic.APIConnectionError as error:
+        raise ErrorRevision("No se ha podido conectar con Anthropic. Comprueba la conexión a internet.") from error
+    except anthropic.APIError as error:
+        raise ErrorRevision(f"Anthropic ha interrumpido la respuesta: {error.message}") from error
+    except Exception as error:
+        if type(error).__module__.startswith("httpx"):  # se corta internet a mitad de respuesta
+            raise ErrorRevision("Se ha cortado la conexión con Anthropic. Vuelve a intentarlo.") from error
+        raise
+
+
+def llamar_claude(sistema: str, texto: str, clave: str) -> str:
+    """Pide la revisión a Claude y devuelve el JSON de respuesta como texto."""
+    cliente = cliente_claude(clave)
+    with errores_claude():
         # Si el modelo rechaza la petición, el servidor la reintenta con otro modelo (fallbacks).
         with cliente.beta.messages.stream(
             model=MODELO,
@@ -136,16 +167,6 @@ def llamar_claude(sistema: str, texto: str, clave: str) -> str:
             messages=[{"role": "user", "content": texto}],
         ) as flujo:
             respuesta = flujo.get_final_message()
-    except anthropic.AuthenticationError as error:
-        raise ErrorRevision("La clave de Anthropic no es válida.") from error
-    except anthropic.PermissionDeniedError as error:
-        raise ErrorRevision("La clave de Anthropic no tiene permiso para usar este modelo.") from error
-    except anthropic.RateLimitError as error:
-        raise ErrorRevision("Anthropic está recibiendo demasiadas peticiones; prueba en unos minutos.") from error
-    except anthropic.APIStatusError as error:
-        raise ErrorRevision(f"Anthropic ha respondido con el error {error.status_code}: {error.message}") from error
-    except anthropic.APIConnectionError as error:
-        raise ErrorRevision("No se ha podido conectar con Anthropic. Comprueba la conexión a internet.") from error
 
     if respuesta.stop_reason == "refusal":
         raise ErrorRevision("El modelo ha declinado revisar esta transcripción.")

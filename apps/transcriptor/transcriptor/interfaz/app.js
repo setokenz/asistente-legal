@@ -350,6 +350,7 @@ async function abrirEditor(id) {
   }
   estado.filtro = new Set();
   estado.propuesta = null;
+  olvidarPreguntas();
   $("#word").textContent = "Descargar Word";
   $("#buscar").value = "";
   $("#solo-coincidencias").checked = false;
@@ -370,6 +371,7 @@ $("#volver").addEventListener("click", () => {
   audio.removeAttribute("src"); // suelta el archivo: Windows no deja borrar uno que se está leyendo
   audio.load();
   cerrarPanel();
+  olvidarPreguntas();
   $("#editor").hidden = true;
   $("#reproductor").hidden = true;
   $("#cabecera").hidden = false;
@@ -392,6 +394,11 @@ function pintarEditor() {
   pintarHablantes();
   pintarTexto();
 }
+
+// Si los botones de arriba ocupan dos líneas, el buscador se queda debajo y no tapado.
+new ResizeObserver(([barra]) => {
+  document.documentElement.style.setProperty("--alto-barra", `${barra.target.offsetHeight}px`);
+}).observe($(".barra-herr"));
 
 // --- Buscador y filtro por persona ---------------------------------------------------------
 
@@ -551,6 +558,7 @@ async function enviarEdicion(id, orden) {
     if (orden.op === "nombre" && mismos) pintarTexto(); else pintarEditor();
     marcarPendiente();
     if (!panel.hidden && orden.op !== "revision" && !estado.revisando.has(id)) pintarPanel();
+    if (consultas) pedirPreguntas().then(pintarPreguntas, () => {});
     window.scrollTo(0, desplazamiento);
     return true;
   } catch (error) {
@@ -866,6 +874,7 @@ $("#dialogo-envio").addEventListener("close", () => {
 });
 
 function pintarEspera() {
+  cerrarPreguntas();
   panel.hidden = false;
   $("#panel-pie").hidden = $("#panel-pie-aplicada").hidden = true;
   $("#panel-cuerpo").innerHTML = `<div class="cargando"><span class="girando"></span>
@@ -903,7 +912,8 @@ async function pedirRevision() {
     pintarEditor();
     window.scrollTo(0, desplazamiento);
     marcarPendiente();
-    pintarPanel();
+    if (preguntas.hidden) pintarPanel();
+    else avisar("Claude ha terminado la revisión. Pulsa «Revisión con IA» para verla.");
   } catch (error) {
     avisar(error.message, true);
   }
@@ -918,6 +928,7 @@ function nombreDe(n) {
 
 function pintarPanel() {
   const p = estado.propuesta;
+  cerrarPreguntas();
   panel.hidden = false;
   const vigentes = cambiosVigentes();
   const porDecidir = nombresPorDecidir();
@@ -1046,5 +1057,278 @@ async function cerrarRevision(mensaje) {
 }
 $("#panel-descartar").addEventListener("click", () => cerrarRevision("Propuestas descartadas. No se ha cambiado nada."));
 $("#panel-comprobado").addEventListener("click", () => cerrarRevision("Hecho. El aviso ya no saldrá en el Word ni en el archivo para IA."));
+
+// --- Preguntas a la transcripción -------------------------------------------------------------
+
+const preguntas = $("#preguntas");
+const cuerpoPreguntas = $("#preguntas-cuerpo");
+const BOTONES = [
+  ["resumen", "Resumen de la vista", "Resumen de su declaración"],
+  ["dice", "Qué se dice de…", "Qué dice de…"],
+  ["preguntas", "Intención de las preguntas", "Intención de las preguntas"],
+  ["contradicciones", "Contradicciones", "Sus contradicciones"],
+  ["reconoce", "Qué reconoce cada uno", "Qué reconoce"],
+  ["incidencias", "Protestas e incidencias", ""],
+];
+let consultas = null;       // lo último que ha dicho el programa: {pendiente, fallo, respuestas}
+let sondeoPreguntas = null;
+let esperaTema = false;     // se ha pulsado «Qué dice de…» y falta escribir el asunto
+
+const personaElegida = () => ($("#consulta-persona").value ? Number($("#consulta-persona").value) : null);
+
+function pintarConsulta() {
+  const v = estado.vista;
+  const antes = $("#consulta-persona").value;
+  $("#consulta-persona").innerHTML = `<option value="">Toda la vista</option>` +
+    v.hablantes.map((h) => `<option value="${h.n}">${escapar(h.nombre)}</option>`).join("");
+  if (v.hablantes.some((h) => String(h.n) === antes)) $("#consulta-persona").value = antes;
+  const deUno = personaElegida() !== null;
+  const ocupado = Boolean(consultas?.pendiente);
+  $("#consulta-botones").innerHTML = BOTONES.filter((b) => !deUno || b[2]).map(([id, todos, uno]) => `
+    <button type="button" class="chip" data-boton="${id}" aria-pressed="${id === "dice" && esperaTema}" ${ocupado ? "disabled" : ""}>${deUno ? uno : todos}</button>`).join("");
+  $("#consulta-texto").placeholder = esperaTema ? "¿Sobre qué asunto? Por ejemplo: los pagos"
+    : "Escribe tu pregunta. Por ejemplo: ¿reconoció que había humedades?";
+  $("#consulta-enviar").disabled = ocupado;
+}
+
+// Las palabras de una cita, separadas por quién las dice. Salen siempre de la transcripción abierta.
+function partesDeCita([desde, hasta]) {
+  const partes = [];
+  for (const it of estado.vista.intervenciones) {
+    const a = Math.max(desde, it.desde), b = Math.min(hasta, it.desde + it.palabras.length - 1);
+    if (a > b) continue;
+    partes.push({ h: it.h, desde: a, hasta: b, inicio: it.palabras[a - it.desde][2],
+                  texto: it.palabras.slice(a - it.desde, b - it.desde + 1).map((p) => p[0]).join(" ") });
+  }
+  return partes;
+}
+
+const nombreVoz = (n) => estado.vista.hablantes.find((h) => h.n === n)?.nombre || "Hablante sin identificar";
+
+function pintarCita(cita) {
+  const partes = partesDeCita(cita);
+  if (partes.length > 4) { // un pasaje largo: se enseña dónde empieza y se lee en el texto
+    const p = partes[0];
+    return `<div class="cita"><button type="button" class="hora" data-desde="${p.inicio}">▶ ${reloj(p.inicio)}</button>
+      <button type="button" class="cita__texto" data-cita="${cita[0]}-${cita[1]}">Pasaje de ${partes.length} intervenciones, hasta el ${reloj(partes.at(-1).inicio)}. Pulsa para verlo en el texto.</button></div>`;
+  }
+  return partes.map((p) => `<div class="cita" style="--color:${color(p.h)}">
+      <button type="button" class="hora" data-desde="${p.inicio}" title="Escuchar">▶ ${reloj(p.inicio)}</button>
+      <button type="button" class="cita__texto" data-cita="${p.desde}-${p.hasta}" title="Ver en el texto"><b>${escapar(nombreVoz(p.h))}</b> «${escapar(p.texto)}»</button></div>`).join("");
+}
+
+function pintarFilas(filas) {
+  return filas.map((f) => {
+    const texto = f.trozos.map(([t, negrita]) => (negrita ? `<strong>${escapar(t)}</strong>` : escapar(t))).join("");
+    const citas = f.citas.map(pintarCita).join("");
+    if (f.tipo === "titulo") return `<h4>${texto}</h4>${citas}`;
+    return `<div class="respuesta__fila respuesta__fila--${f.tipo}"><p>${texto}</p>${citas}</div>`;
+  }).join("");
+}
+
+function pintarRespuesta(r) {
+  const notas = [];
+  if (!r.filas.some((f) => f.citas.length)) notas.push("Esta respuesta no lleva ninguna cita: no la des por comprobada.");
+  if (r.cortada) notas.push("La respuesta está incompleta.");
+  if (r.desfasada) notas.push("Es anterior a tus últimas correcciones de quién habla. Vuelve a preguntarlo si afectan.");
+  return `<article class="respuesta" data-respuesta="${r.id}">
+    <h3>${escapar(r.titulo)}</h3>
+    ${pintarFilas(r.filas)}
+    ${notas.map((n) => `<p class="respuesta__nota respuesta__nota--ojo">${n}</p>`).join("")}
+    <div class="respuesta__pie">
+      <button type="button" class="boton-texto boton-texto--peque" data-accion="word">Descargar en Word</button>
+      <button type="button" class="boton-texto boton-texto--peque" data-accion="copiar">Copiar</button>
+      <button type="button" class="boton-texto boton-texto--peque boton-texto--peligro" data-accion="borrar">Borrar</button>
+    </div>
+  </article>`;
+}
+
+function pintarPreguntas() {
+  if (preguntas.hidden || !estado.vista) return;
+  const c = consultas || {};
+  const abajo = cuerpoPreguntas.scrollHeight - cuerpoPreguntas.scrollTop - cuerpoPreguntas.clientHeight < 60;
+  const previas = c.respuestas || [];
+  let html = previas.map(pintarRespuesta).join("");
+  if (c.pendiente) {
+    const p = c.pendiente;
+    html += `<article class="respuesta" id="respuesta-pendiente"><h3>${escapar(p.titulo)}</h3>${pintarFilas(p.filas)}
+      <div class="respuesta__pie"><span class="respuesta__nota" style="flex:1;padding-left:8px"><span class="girando"></span>
+        ${p.filas.length ? "Escribiendo…" : `Claude está leyendo la transcripción… ${minutos(p.segundos)}`}</span>
+        <button type="button" class="boton-texto boton-texto--peque" data-accion="parar">Parar</button></div></article>`;
+  } else if (c.fallo) {
+    html += `<article class="respuesta"><h3>${escapar(c.fallo.titulo)}</h3>
+      <p class="respuesta__nota respuesta__nota--ojo">${escapar(c.fallo.mensaje)}</p>
+      <div class="respuesta__pie"><button type="button" class="boton-texto boton-texto--peque" data-accion="repetir">Volver a intentarlo</button></div></article>`;
+  }
+  if (previas.length && !c.pendiente) {
+    html += `<p class="secundario">Las frases citadas son literales de la transcripción. Lo demás es interpretación de la IA: compruébalo con ▶.</p>`;
+  }
+  cuerpoPreguntas.innerHTML = html || `<p class="vacio">Elige sobre quién quieres preguntar y pulsa un botón, o escribe tu pregunta. Cada afirmación llevará la frase en que se apoya y el minuto para escucharla.</p>`;
+  if (abajo && c.pendiente) cuerpoPreguntas.scrollTop = cuerpoPreguntas.scrollHeight;
+  pintarConsulta();
+}
+
+async function pedirPreguntas(datos) {
+  const id = estado.vista.id;
+  const nuevas = await api("preguntas/" + encodeURIComponent(id), datos ? { metodo: "POST", datos } : {});
+  if (!sigueAbierta(id)) return null;
+  // Mientras contesta solo llega cómo va: lo anterior ya está en pantalla.
+  consultas = nuevas.pendiente ? { respuestas: consultas?.respuestas || [], ...nuevas } : nuevas;
+  vigilarPreguntas();
+  return consultas;
+}
+
+function vigilarPreguntas() {
+  clearTimeout(sondeoPreguntas);
+  sondeoPreguntas = null;
+  if (!consultas?.pendiente) return;
+  const id = estado.vista.id;
+  sondeoPreguntas = setTimeout(async () => {
+    if (!sigueAbierta(id)) return;
+    try {
+      await pedirPreguntas();
+      if (!sigueAbierta(id)) return;
+      pintarPreguntas();
+      if (!consultas.pendiente && preguntas.hidden) avisar(consultas.fallo ? consultas.fallo.mensaje : "Claude ha contestado. Pulsa «Preguntar» para verlo.", Boolean(consultas.fallo));
+      else if (!consultas.pendiente) mostrarUltima();
+    } catch (error) {
+      avisar(error.message, true);
+      vigilarPreguntas();
+    }
+  }, 700);
+}
+
+// Al terminar se empieza a leer por el principio, no por el final.
+function mostrarUltima() {
+  const fichas = cuerpoPreguntas.querySelectorAll(".respuesta");
+  const ultima = fichas[fichas.length - 1];
+  if (ultima) cuerpoPreguntas.scrollTop = ultima.offsetTop - cuerpoPreguntas.offsetTop - 12;
+}
+
+async function abrirPreguntas() {
+  const id = estado.vista.id;
+  cerrarPanel();
+  preguntas.hidden = false;
+  // Si estás viendo solo a una persona, lo normal es preguntar por ella.
+  pintarConsulta();
+  if (estado.filtro.size === 1) $("#consulta-persona").value = String([...estado.filtro][0]);
+  pintarPreguntas();
+  try {
+    if (await pedirPreguntas() && sigueAbierta(id)) { pintarPreguntas(); if (consultas.respuestas.length) mostrarUltima(); }
+  } catch (error) {
+    avisar(error.message, true);
+  }
+}
+
+function cerrarPreguntas() {
+  preguntas.hidden = true;
+  document.querySelectorAll(".citada").forEach((s) => s.classList.remove("citada"));
+}
+
+function olvidarPreguntas() { // al cambiar de transcripción
+  clearTimeout(sondeoPreguntas);
+  consultas = null;
+  esperaTema = false;
+  $("#consulta-texto").value = "";
+  $("#consulta-persona").value = "";
+  cerrarPreguntas();
+}
+
+async function preguntar(orden) {
+  if (!ultimoEstado.clave_ia) {
+    abrirClaves("Para preguntar hace falta la clave de Anthropic.");
+    return false;
+  }
+  try {
+    await colaEdiciones; // que Claude lea también la última corrección
+    if (!await pedirPreguntas({ op: "preguntar", ...orden })) return false;
+    pintarPreguntas();
+    cuerpoPreguntas.scrollTop = cuerpoPreguntas.scrollHeight;
+    return true;
+  } catch (error) {
+    avisar(error.message, true);
+    return false;
+  }
+}
+
+$("#preguntar").addEventListener("click", () => (preguntas.hidden ? abrirPreguntas() : cerrarPreguntas()));
+$("#preguntas-cerrar").addEventListener("click", cerrarPreguntas);
+$("#consulta-persona").addEventListener("change", pintarConsulta);
+$("#consulta-botones").addEventListener("click", (e) => {
+  const boton = e.target.closest("[data-boton]")?.dataset.boton;
+  if (!boton) return;
+  const asunto = $("#consulta-texto").value.trim();
+  if (boton === "dice" && (esperaTema || !asunto)) { // falta el asunto: se escribe en la casilla
+    esperaTema = !esperaTema;
+    pintarConsulta();
+    $("#consulta-texto").focus();
+    return;
+  }
+  esperaTema = false;
+  preguntar({ boton, persona: personaElegida(), texto: boton === "dice" ? asunto : "" })
+    .then((hecho) => { if (hecho && boton === "dice") $("#consulta-texto").value = ""; pintarConsulta(); });
+});
+$("#consulta").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const texto = $("#consulta-texto").value.trim();
+  if (!texto || consultas?.pendiente) return;
+  if (await preguntar({ boton: esperaTema ? "dice" : "", persona: personaElegida(), texto })) {
+    $("#consulta-texto").value = "";
+    esperaTema = false;
+    pintarConsulta();
+  }
+});
+$("#consulta-texto").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#consulta").requestSubmit(); }
+});
+
+function verCita(desde, hasta) {
+  let primera = document.querySelector(`span[data-i="${desde}"]`);
+  if (primera?.closest(".turno").hidden) { // el filtro o la búsqueda la ocultan
+    estado.filtro.clear();
+    $("#buscar").value = "";
+    $("#word").textContent = "Descargar Word";
+    pintarChips();
+    aplicarFiltros();
+  }
+  document.querySelectorAll(".citada").forEach((s) => s.classList.remove("citada"));
+  for (let i = desde; i <= hasta; i++) document.querySelector(`span[data-i="${i}"]`)?.classList.add("citada");
+  primera?.scrollIntoView({ block: "center" });
+}
+
+function textoDeRespuesta(r) {
+  const lineas = [r.titulo, ""];
+  for (const f of r.filas) {
+    const texto = f.trozos.map(([t]) => t).join("");
+    lineas.push(f.tipo === "titulo" ? `\n${texto}` : f.tipo === "punto" ? `- ${texto}` : texto);
+    for (const c of f.citas) for (const p of partesDeCita(c)) lineas.push(`    [${reloj(p.inicio)}] ${nombreVoz(p.h)}: «${p.texto}»`);
+  }
+  return lineas.join("\n") + "\n\nRespuesta de una IA sobre una transcripción automática. Coteja las citas con la grabación.";
+}
+
+preguntas.addEventListener("click", async (e) => {
+  const cita = e.target.closest("[data-cita]");
+  if (cita) { verCita(...cita.dataset.cita.split("-").map(Number)); return; }
+  const accion = e.target.closest("[data-accion]")?.dataset.accion;
+  if (!accion) return;
+  const numero = Number(e.target.closest("[data-respuesta]")?.dataset.respuesta);
+  const id = estado.vista.id;
+  try {
+    if (accion === "parar") { await pedirPreguntas({ op: "parar" }); pintarPreguntas(); mostrarUltima(); }
+    if (accion === "borrar") { await pedirPreguntas({ op: "borrar", id: numero }); pintarPreguntas(); }
+    if (accion === "repetir") await preguntar(consultas.fallo.orden);
+    if (accion === "copiar") {
+      await navigator.clipboard.writeText(textoDeRespuesta(consultas.respuestas.find((r) => r.id === numero)));
+      avisar("Respuesta copiada, con sus citas.");
+    }
+    if (accion === "word") {
+      const { docx } = await api("preguntas/" + encodeURIComponent(id), { metodo: "POST", datos: { op: "word", id: numero } });
+      window.location.href = `/api/archivo/${encodeURIComponent(id)}/${encodeURIComponent(docx)}?t=${encodeURIComponent(TOKEN)}`;
+      avisar("Word generado. También está en la carpeta de la transcripción.");
+    }
+  } catch (error) {
+    avisar(error.message, true);
+  }
+});
 
 refrescar();

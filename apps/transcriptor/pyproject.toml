@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "transcriptor-vistas"
-version = "0.3.0"
+version = "0.4.0"
 description = "Transcribe vídeos de vistas judiciales (MP4, MKV) identificando quién habla en cada momento."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 dependencies = [
     "python-docx>=1.1",
     "imageio-ffmpeg>=0.5",
-    "anthropic>=2.20",  # revisión con IA
+    "anthropic>=2.20",  # revisión con IA y preguntas
 ]
 
 [project.optional-dependencies]

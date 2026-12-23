@@ -25,6 +25,7 @@ import traceback
 import urllib.parse
 import webbrowser
 from dataclasses import dataclass, field
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -34,9 +35,10 @@ from .audio import ErrorAudio, extraer
 from .modelo import Transcripcion, ajustar_turnos, escribir_atomico
 from .motores.deepgram import ErrorDeepgram
 from .motores.local import ErrorLocal
+from .preguntas import huella, lineas, pasajes, plantear, responder
 from .proceso import carpeta_trabajo, cargar_env, guardar_clave, hay_clave, transcribir_audio
-from .revision import NOMBRE_CLAVE_IA, ErrorRevision, aplicar, poner_nombres, revisar, vigentes
-from .salida import escribir_documentos, escribir_docx
+from .revision import MODELO, NOMBRE_CLAVE_IA, ErrorRevision, aplicar, poner_nombres, revisar, vigentes
+from .salida import escribir_documentos, escribir_docx, escribir_respuesta
 
 ESTATICOS = Path(__file__).resolve().parent / "interfaz"
 # Los únicos archivos que se sirven sin código. El tipo va escrito aquí porque Python lo toma del
@@ -74,6 +76,8 @@ class Trabajo:
     historial: list = field(default_factory=list)  # (hablantes, nombres, propuesta de la IA)
     reintentable: bool = False
     revisando: bool = False
+    consulta: dict | None = None  # pregunta que Claude está contestando: titulo, desde, bloques, parada
+    fallo: dict | None = None  # última pregunta que no se pudo contestar
     fuera: bool = False  # guardada en una carpeta elegida, no en la habitual
     ausente: bool = False  # esa carpeta no se encuentra (disco o unidad de red sin conectar)
 
@@ -240,8 +244,8 @@ class Servicio:
         padre = comprobar_carpeta(destino) if destino else self.carpeta
         fuera = not _misma(padre, self.carpeta)
         padre = padre if fuera else self.carpeta
-        # Lo que cabe para los nombres: el más largo es «carpeta/id_2/nombre.transcripcion.filtrado (20).docx».
-        hueco = MAX_RUTA - len(str(padre.resolve())) - len("/_99/.transcripcion.filtrado (20).docx")
+        # Lo que cabe para los nombres: el más largo es «carpeta/id_2/nombre.transcripcion.respuesta-999 (20).docx».
+        hueco = MAX_RUTA - len(str(padre.resolve())) - len("/_99/.transcripcion.respuesta-999 (20).docx")
         if hueco < 24:
             raise ValueError("La ruta de esa carpeta es demasiado larga para Windows. Elige otra más corta.")
         raiz = re.sub(r"[^\w.-]+", "_", Path(nombre).stem)[:min(60, hueco // 2)].strip("._") or "grabacion"
@@ -345,7 +349,7 @@ class Servicio:
 
     def _archivos(self, t: Trabajo) -> list[Path]:
         """Lo que ha creado el programa en la carpeta del trabajo (y nada más)."""
-        nuestros = {"audio.flac", "audio.parcial.flac", "subida.parcial", "trabajo.json", "revision.json"}
+        nuestros = {"audio.flac", "audio.parcial.flac", "subida.parcial", "trabajo.json", "revision.json", "preguntas.json"}
         return [a for a in t.carpeta.iterdir() if a.is_file() and (
             a.name.removesuffix(".tmp") in nuestros or a.name.startswith(("original.", t.base)))]
 
@@ -370,7 +374,7 @@ class Servicio:
 
     def eliminar(self, t: Trabajo) -> bool:
         with self.cerrojo, self.cerrojo_documentos:
-            if t.estado not in ("lista", "error") or t.revisando:
+            if t.estado not in ("lista", "error") or t.revisando or t.consulta:
                 raise ValueError("Espera a que termine para eliminarla.")
             quedan = False if t.ausente else self._borrar_archivos(t)
             del self.trabajos[t.id]
@@ -530,6 +534,115 @@ class Servicio:
         finally:
             t.revisando = False
 
+    # --- Preguntas ----------------------------------------------------------------
+
+    def _preguntas(self, t: Trabajo) -> dict:
+        archivo = t.carpeta / "preguntas.json"
+        with self.cerrojo:
+            if archivo.exists():
+                try:
+                    datos = json.loads(archivo.read_text(encoding="utf-8"))
+                    return {"ultima": int(datos["ultima"]), "respuestas": list(datos["respuestas"])}
+                except (ValueError, KeyError, TypeError):  # se aparta: no debe impedir preguntar de nuevo
+                    os.replace(archivo, archivo.with_name("preguntas.dañado.json"))
+            return {"ultima": 0, "respuestas": []}
+
+    def _guardar_preguntas(self, t: Trabajo, datos: dict) -> None:
+        escribir_atomico(t.carpeta / "preguntas.json", json.dumps(datos, ensure_ascii=False))
+
+    def respuestas(self, t: Trabajo) -> dict:
+        """Lo preguntado hasta ahora. Mientras se contesta una pregunta, solo cómo va esa."""
+        c = t.consulta
+        if c is not None:
+            return {"pendiente": {"titulo": c["titulo"], "segundos": round(time.time() - c["desde"]),
+                                  "filas": lineas(c["bloques"])}}
+        with self.cerrojo:
+            hechas = self._preguntas(t)["respuestas"]
+            actual = huella(pasajes(self._leer(t))) if hechas else ""
+        return {"pendiente": None, "fallo": t.fallo, "respuestas": [
+            {"id": r["id"], "titulo": r["titulo"], "fecha": r["fecha"], "modelo": r["modelo"], "cortada": r["cortada"],
+             "desfasada": r["huella"] != actual, "filas": lineas(r["bloques"])} for r in hechas]}
+
+    def preguntar(self, t: Trabajo, orden: dict) -> dict:
+        """Empieza a contestar una pregunta. La respuesta llega aparte, para poder verla según se escribe."""
+        cargar_env()
+        clave = os.environ.get(NOMBRE_CLAVE_IA)
+        if not clave:
+            raise ValueError("Falta la clave de Anthropic. Escríbela en «Claves».")
+        with self.cerrojo:
+            if t.consulta is not None:
+                raise ValueError("Espera a que termine la respuesta anterior.")
+            tr = self._leer(t)
+            pregunta = plantear(tr, orden)
+            c = {"titulo": pregunta["titulo"], "desde": time.time(), "bloques": [], "parada": False, "pregunta": pregunta,
+                 "huella": huella(pasajes(tr))}
+            t.consulta, t.fallo = c, None
+        threading.Thread(target=self._contestar, args=(t, tr, c, self._preguntas(t)["respuestas"], clave), daemon=True).start()
+        return self.respuestas(t)
+
+    def _contestar(self, t: Trabajo, tr: Transcripcion, c: dict, previas: list[dict], clave: str) -> None:
+        def avance(bloques: list[dict]) -> None:
+            c["bloques"] = bloques
+
+        try:
+            respuesta = responder(tr, c["pregunta"], previas, clave, avance, lambda: c["parada"])
+        except Exception as error:
+            if not isinstance(error, ESPERADOS):
+                traceback.print_exc()
+            with self.cerrojo:
+                if not c["parada"]:
+                    t.consulta = None
+                    t.fallo = {"titulo": c["titulo"], "mensaje": str(error) or error.__class__.__name__,
+                               "orden": {k: c["pregunta"][k] for k in ("boton", "persona", "texto")}}
+            return
+        with self.cerrojo:
+            if not c["parada"]:  # si se ha parado, ya se guardó lo que hubiera
+                self._anotar_respuesta(t, respuesta)
+
+    def _anotar_respuesta(self, t: Trabajo, respuesta: dict) -> None:
+        try:
+            datos = self._preguntas(t)
+            datos["ultima"] += 1  # el número no se reutiliza: es el nombre de su Word
+            datos["respuestas"].append({"id": datos["ultima"], "fecha": date.today().isoformat(), **respuesta})
+            self._guardar_preguntas(t, datos)
+        except OSError as error:
+            t.fallo = {"titulo": respuesta["titulo"], "mensaje": f"No se ha podido guardar la respuesta: {error}",
+                       "orden": {k: respuesta[k] for k in ("boton", "persona", "texto")}}
+        finally:
+            t.consulta = None
+
+    def parar_pregunta(self, t: Trabajo) -> None:
+        """Deja de esperar la respuesta y guarda lo que ya estuviera escrito."""
+        with self.cerrojo:
+            c = t.consulta
+            if c is None:
+                return
+            c["parada"] = True
+            if any(b["texto"].strip() for b in c["bloques"]):
+                self._anotar_respuesta(t, {**c["pregunta"], "modelo": MODELO, "huella": c["huella"],
+                                           "bloques": c["bloques"], "cortada": True})
+            t.consulta = None
+
+    def _respuesta(self, t: Trabajo, numero: int) -> dict:
+        r = next((r for r in self._preguntas(t)["respuestas"] if r["id"] == numero), None)
+        if r is None:
+            raise LookupError("Esa respuesta ya no existe.")
+        return r
+
+    def borrar_respuesta(self, t: Trabajo, numero: int | None) -> None:
+        with self.cerrojo:
+            t.fallo = None
+            datos = self._preguntas(t)
+            datos["respuestas"] = [r for r in datos["respuestas"] if numero is not None and r["id"] != numero]
+            self._guardar_preguntas(t, datos)
+
+    def respuesta_en_word(self, t: Trabajo, numero: int) -> Path:
+        with self.cerrojo:
+            tr, r = self._leer(t), self._respuesta(t, numero)
+        with self.cerrojo_documentos:
+            return escribir_respuesta(tr, r, t.carpeta / f"{t.base}.respuesta-{numero}.docx",
+                                      r["huella"] != huella(pasajes(tr)))
+
     def documentos(self, t: Trabajo, solo: set[int] | None = None) -> Path:
         """Genera los documentos (o el Word solo con unas personas) y devuelve la ruta del Word."""
         with self.cerrojo:
@@ -659,6 +772,25 @@ class Manejador(BaseHTTPRequestHandler):
                     return self._error(409, "Esta transcripción aún no está lista.")
                 s._al_dia(t)
                 return self._json({"archivo": f"{t.base}.ia.json"})
+            if ruta == ("preguntas",) and len(partes) == 3:
+                t = s.trabajo(partes[2])
+                if t.estado != "lista":
+                    return self._error(409, "Esta transcripción aún no está lista.")
+                if metodo == "GET":
+                    return self._json(s.respuestas(t))
+                datos = self._leer_json()
+                op = datos.get("op")
+                if op == "preguntar":
+                    return self._json(s.preguntar(t, datos))
+                if op == "word":
+                    return self._json({"docx": s.respuesta_en_word(t, int(datos["id"])).name})
+                if op == "parar":
+                    s.parar_pregunta(t)
+                elif op == "borrar":
+                    s.borrar_respuesta(t, None if datos.get("id") is None else int(datos["id"]))
+                else:
+                    raise ValueError("Operación desconocida.")
+                return self._json(s.respuestas(t))
             if metodo == "POST" and ruta == ("reintentar",) and len(partes) == 3:
                 t = s.trabajo(partes[2])
                 s.reintentar(t)

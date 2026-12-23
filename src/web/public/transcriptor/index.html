@@ -31,10 +31,10 @@
         <h1>Del vídeo del juicio a un Word con quién dice qué</h1>
         <p class="entradilla">El <strong>Transcriptor</strong> convierte la grabación de una vista en un documento con cada intervención, quién la hace y en qué minuto. Después la revisas con el audio delante y corriges con un clic lo que el sistema haya atribuido a quien no es.</p>
         <div class="acciones">
-          <a class="boton" href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.3.0/Transcriptor.zip">Descargar el Transcriptor</a>
+          <a class="boton" href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.4.0/Transcriptor.zip">Descargar el Transcriptor</a>
           <a class="enlace-secundario" href="#como-funciona">Ver cómo funciona</a>
         </div>
-        <p class="detalle-descarga">Versión 0.3 preliminar · Windows 10 u 11 (también macOS y Linux) · Gratuito y de código abierto</p>
+        <p class="detalle-descarga">Versión 0.4 preliminar · Windows 10 u 11 (también macOS y Linux) · Gratuito y de código abierto</p>
       </div>
       <img class="portada__icono" src="../img/transcriptor.svg" alt="" width="176" height="176">
     </div>
@@ -86,6 +86,15 @@
         </li>
         <li>
           <div>
+            <h3>Pregunta lo que necesites</h3>
+            <p>Pulsa <strong>Preguntar</strong> y elige un botón: resumen de una declaración, qué dice un testigo de un asunto, contradicciones, qué reconoce cada uno, protestas y cómo se resolvieron. O escribe tu propia pregunta.</p>
+            <p>«Intención de las preguntas» analiza el interrogatorio: qué buscaba cada letrado, qué respuesta obtuvo y qué quedó sin preguntar.</p>
+            <p>Junto a las afirmaciones aparece la frase literal en que se apoyan, con su minuto para escucharla. La respuesta puede pasarse a Word.</p>
+          </div>
+          <img src="img/preguntar.webp" width="1500" height="1080" loading="lazy" alt="Panel de preguntas: análisis de la intención de las preguntas a un testigo, con cada afirmación seguida de la frase literal, quién la dice y su minuto.">
+        </li>
+        <li>
+          <div>
             <h3>Descarga el Word</h3>
             <p>Un documento con la ficha de la grabación y cada intervención con su minuto y su hablante. Las palabras en las que el sistema duda van resaltadas en amarillo.</p>
             <p>También se guardan el texto plano, los subtítulos (.srt), un archivo de datos para seguir corrigiendo más adelante y otro preparado para dárselo a un agente de IA.</p>
@@ -118,6 +127,10 @@
           <p>Claude identifica a cada interviniente por cómo se desarrolla la vista y señala las frases mal atribuidas. Tú decides qué aceptar.</p>
         </article>
         <article>
+          <h3>Respuestas con su cita</h3>
+          <p>Pregunta por un hecho, una persona o un interrogatorio entero. Las frases citadas las pone el programa desde la transcripción, no la IA: no puede inventarlas.</p>
+        </article>
+        <article>
           <h3>Todo lo que dijo cada uno</h3>
           <p>Filtra por persona y busca cualquier palabra, sin preocuparte por acentos ni mayúsculas. El Word puede salir solo con las intervenciones filtradas.</p>
         </article>
@@ -148,7 +161,8 @@
         <li><strong>Es una transcripción automática.</strong> Sirve para trabajar y localizar pasajes; no sustituye a la grabación ni tiene valor de acta.</li>
         <li><strong>Se equivoca a veces sin dudar.</strong> Puede escribir «aprobado» donde se dijo «probado» sin resaltarlo. Coteja con la grabación cualquier pasaje que vayas a citar.</li>
         <li><strong>Las voces parecidas o que se pisan se confunden.</strong> Revisa quién habla, sobre todo en los cambios de turno y en las respuestas breves.</li>
-        <li><strong>La revisión con IA envía el texto a Anthropic.</strong> Es opcional y viene desactivada. Puede equivocarse: escucha cada cambio, tanto si lo propone como si lo ha aplicado.</li>
+        <li><strong>La revisión con IA y las preguntas envían el texto a Anthropic.</strong> Son opcionales. La revisión puede equivocarse: escucha cada cambio, tanto si lo propone como si lo ha aplicado.</li>
+        <li><strong>Las respuestas interpretan.</strong> La cita es literal, pero la lectura que hace la IA puede ser errónea o incompleta, sobre todo cuando dice que algo no consta. No analiza leyes ni jurisprudencia.</li>
         <li><strong>Con Deepgram, la grabación la trata un tercero.</strong> Es una empresa estadounidense, aunque procese en la UE. Antes de usarlo con una vista, valora el tratamiento de los datos personales de partes y testigos y el secreto profesional. El motor local evita ese envío.</li>
       </ul>
     </div>
@@ -159,11 +173,11 @@
       <h2>Descarga e instalación</h2>
       <ol class="lista">
         <li>Instala <a href="https://www.python.org/downloads/">Python</a> marcando la casilla «Add python.exe to PATH».</li>
-        <li><a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.3.0/Transcriptor.zip">Descarga el ZIP</a> y descomprímelo en cualquier carpeta.</li>
+        <li><a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.4.0/Transcriptor.zip">Descarga el ZIP</a> y descomprímelo en cualquier carpeta.</li>
         <li>Haz doble clic en <strong>Abrir Transcriptor.cmd</strong>. La primera vez instala lo que necesita; después se abre en tu navegador. Deja abierta la ventana negra mientras lo uses.</li>
-        <li>Pulsa <strong>Claves</strong> y pega tu clave de Deepgram. Si quieres usar la revisión con IA, añade también una clave de la API de Anthropic. Se guardan solo en tu ordenador.</li>
+        <li>Pulsa <strong>Claves</strong> y pega tu clave de Deepgram. Si quieres usar la revisión con IA o hacer preguntas, añade también una clave de la API de Anthropic. Se guardan solo en tu ordenador.</li>
       </ol>
-      <p class="nota">Necesitas conexión a internet y una cuenta de Deepgram, que cobra por minuto de audio. La revisión con IA necesita una cuenta de la API de Anthropic, que cobra por uso. Para el motor local hace falta un ordenador con tarjeta gráfica NVIDIA y unos 6 GB para los modelos. En macOS y Linux se abre desde la terminal. Si Windows muestra «Windows protegió su PC», pulsa «Más información» y «Ejecutar de todas formas». El código está en <a href="https://github.com/setokenz/asistente-legal/tree/main/apps/transcriptor">GitHub</a>, con licencia AGPL-3.0.</p>
+      <p class="nota">Necesitas conexión a internet y una cuenta de Deepgram, que cobra por minuto de audio. La revisión con IA y las preguntas necesitan una cuenta de la API de Anthropic, que cobra por uso. Para el motor local hace falta un ordenador con tarjeta gráfica NVIDIA y unos 6 GB para los modelos. En macOS y Linux se abre desde la terminal. Si Windows muestra «Windows protegió su PC», pulsa «Más información» y «Ejecutar de todas formas». El código está en <a href="https://github.com/setokenz/asistente-legal/tree/main/apps/transcriptor">GitHub</a>, con licencia AGPL-3.0.</p>
     </div>
   </section>
 
