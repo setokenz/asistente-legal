@@ -31,6 +31,8 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 
 > [!IMPORTANT]
 > With the `deepgram` engine the recording is sent to a third party, a US company even when processing happens in the EU. A hearing contains personal data of the parties and witnesses: decide whether you may do that, and under what safeguards, before you do. The `local` engine avoids the issue.
+>
+> The optional AI review and questions send the transcript's text to Anthropic, whose own API has no EU-only processing ([data residency](https://platform.claude.com/docs/en/manage-claude/data-residency)).
 
 <a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.4.0/Transcriptor.zip"><strong>Download Transcriptor 0.4.0</strong></a> (only this app, about 50 KB)
 

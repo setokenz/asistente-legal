@@ -123,8 +123,8 @@ function explicarRevision() {
   let envio = "";
   if (modo !== "no") {
     envio = $("#motor").value === "local"
-      ? " Atención: el sonido no sale de este ordenador, pero el texto sí se envía a Anthropic."
-      : " Se envía el texto a Anthropic: valora antes el secreto profesional.";
+      ? " Atención: el sonido no sale de este ordenador, pero el texto sí se envía a Anthropic, que no ofrece tratarlo solo en la Unión Europea."
+      : " Se envía el texto a Anthropic, que no ofrece tratarlo solo en la Unión Europea: valora antes el secreto profesional.";
   }
   $("#nota-revision").textContent = textos[modo] + envio;
 }
