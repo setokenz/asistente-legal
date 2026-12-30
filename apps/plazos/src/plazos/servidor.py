@@ -153,7 +153,8 @@ def main() -> None:
     p.add_argument("--port", type=int, default=8765)
     a = p.parse_args()
     if a.http:
-        servidor.run("streamable-http", host=a.host, port=a.port)
+        # Sin sesiones: cada consulta es independiente y el servidor público no acumula conexiones abiertas.
+        servidor.run("streamable-http", host=a.host, port=a.port, stateless_http=True)
     else:
         servidor.run("stdio")
 

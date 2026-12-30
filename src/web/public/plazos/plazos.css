@@ -1,0 +1,24 @@
+/* Página de Plazos: ejemplo de consulta y dirección para copiar. */
+.consulta { margin-top: 2.5rem; max-width: 46rem; border: 1px solid var(--linea); }
+.consulta__pregunta { padding: 1.25rem 1.5rem; background: var(--superficie); }
+.consulta__respuesta { padding: 1.5rem; }
+.consulta__quien { font-size: 0.9375rem; color: var(--grafito); }
+.consulta__vence { margin-top: 0.25rem; font-size: 1.625rem; line-height: 1.3; color: var(--petroleo); }
+.consulta dl { margin: 1.25rem 0 0; font-size: 1rem; }
+.consulta dl div { display: grid; grid-template-columns: 11rem 1fr; gap: 0.25rem 1.5rem; padding: 0.625rem 0; border-top: 1px solid var(--linea); }
+.consulta dt { color: var(--grafito); }
+.consulta dd { margin: 0; }
+
+.direccion { margin-top: 2rem; display: flex; flex-wrap: wrap; align-items: stretch; max-width: 40rem; }
+.direccion code, .orden { font-family: Consolas, Menlo, monospace; font-size: 0.9375rem; }
+.direccion code { flex: 1 1 18rem; min-width: 0; padding: 0.75rem 1rem; border: 1px solid var(--petroleo); background: #FFFFFF; overflow-wrap: anywhere; }
+.direccion .boton { margin-top: 0; border: 0; font: inherit; font-size: 1rem; cursor: pointer; }
+.orden { display: block; margin-top: 0.75rem; padding: 0.75rem 1rem; background: var(--superficie); overflow-wrap: anywhere; color: var(--tinta); }
+
+/* Son cuatro tarjetas: dos y dos, sin dejar una suelta. */
+.rejilla { grid-template-columns: 1fr 1fr; }
+
+@media (max-width: 44rem) {
+  .consulta dl div { grid-template-columns: 1fr; }
+  .rejilla { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plazos: cómputo de plazos desde tu asistente de IA — Asistente Legal</title>
+  <meta name="description" content="Plazos calcula vencimientos procesales y administrativos en España desde Claude, ChatGPT u otro asistente de IA, con los festivos de la sede del órgano y el precepto de cada regla.">
+  <link rel="icon" href="../img/plazos.svg">
+  <link rel="stylesheet" href="../estilos.css">
+  <link rel="stylesheet" href="plazos.css">
+</head>
+<body>
+
+<header class="cabecera">
+  <div class="ancho cabecera__fila">
+    <a class="marca" href="../">Asistente Legal</a>
+    <nav class="menu" aria-label="Secciones">
+      <a href="#ejemplo">Ejemplo</a>
+      <a href="#que-ofrece">Qué ofrece</a>
+      <a href="#conectar">Cómo se conecta</a>
+      <a href="#limites">Límites</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="portada">
+    <div class="ancho portada__fila">
+      <div class="portada__texto">
+        <p class="migas"><a href="../">Aplicaciones</a> / Plazos</p>
+        <h1>Pregunta a tu asistente de IA cuándo vence el plazo</h1>
+        <p class="entradilla"><strong>Plazos</strong> es un conector para Claude, ChatGPT y otros asistentes. Cuenta los días con los festivos de la sede del órgano y te dice qué ha descontado y por qué precepto.</p>
+        <div class="acciones">
+          <a class="boton" href="#conectar">Conectar Plazos</a>
+          <a class="enlace-secundario" href="#ejemplo">Ver un ejemplo</a>
+        </div>
+        <p class="detalle-descarga">Gratuito y de código abierto · Sin registro</p>
+      </div>
+      <img class="portada__icono" src="../img/plazos.svg" alt="" width="176" height="176">
+    </div>
+  </section>
+
+  <section id="ejemplo" class="seccion">
+    <div class="ancho">
+      <h2>Un ejemplo</h2>
+      <div class="consulta">
+        <div class="consulta__pregunta">
+          <p class="consulta__quien">Tú preguntas</p>
+          <p>Me han notificado el 18 de diciembre de 2026 una resolución civil en València y tengo 20 días. ¿Cuándo vence?</p>
+        </div>
+        <div class="consulta__respuesta">
+          <p class="consulta__quien">Plazos calcula</p>
+          <p class="consulta__vence">Lunes, 1 de febrero de 2027</p>
+          <dl>
+            <div><dt>Día de gracia</dt><dd>Martes, 2 de febrero, hasta las 15:00 (art. 135.5 LEC)</dd></div>
+            <div><dt>No cuentan</dt><dd>Sábados y domingos; del 24 de diciembre al 6 de enero; el 22 de enero, San Vicente Mártir, fiesta local de València</dd></div>
+            <div><dt>Reglas</dt><dd>Arts. 130.2 y 133.1 LEC; arts. 182.1, 183 y 185 LOPJ</dd></div>
+            <div><dt>Festivos</dt><dd>BOE y DOGV n.º 10508, de 4 de diciembre de 2026</dd></div>
+          </dl>
+        </div>
+      </div>
+      <p class="nota">Con el mismo plazo en Llíria, el vencimiento es el viernes 29 de enero: allí el 22 de enero no es fiesta.</p>
+    </div>
+  </section>
+
+  <section id="que-ofrece" class="seccion seccion--alterna">
+    <div class="ancho">
+      <h2>Qué ofrece</h2>
+      <div class="rejilla">
+        <article>
+          <h3>Las reglas de cada orden</h3>
+          <p>Civil, penal, social, contencioso y procedimiento administrativo, con lo que cambia en agosto y en Navidad.</p>
+        </article>
+        <article>
+          <h3>Los festivos que tocan</h3>
+          <p>Conoce los 431 partidos judiciales y usa los festivos de su sede. En vía administrativa cuenta también los del municipio del interesado.</p>
+        </article>
+        <article>
+          <h3>Todo citado</h3>
+          <p>Cada respuesta trae los preceptos, con enlace al BOE, y el boletín del que sale cada festivo.</p>
+        </article>
+        <article>
+          <h3>Avisa cuando le falta un dato</h3>
+          <p>Si no se ha publicado el calendario de un año, no calcula. Si faltan las fiestas locales de un municipio, te lo dice.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="conectar" class="seccion">
+    <div class="ancho">
+      <h2>Cómo se conecta</h2>
+      <p class="entradilla">No se instala nada. Solo tienes que dar esta dirección a tu asistente:</p>
+      <div class="direccion">
+        <code id="direccion">https://plazos.asistentelegal.si/mcp</code>
+        <button class="boton" type="button" data-copiar="direccion" aria-live="polite" hidden>Copiar</button>
+      </div>
+      <ol class="pasos">
+        <li>
+          <h3>Abre los conectores</h3>
+          <p>En Claude o ChatGPT, entra en los ajustes y busca «Conectores».</p>
+        </li>
+        <li>
+          <h3>Añade uno personalizado</h3>
+          <p>Ponle de nombre «Plazos» y pega la dirección. No pide usuario ni contraseña.</p>
+        </li>
+        <li>
+          <h3>Pregunta</h3>
+          <p>Indica la fecha de notificación, la duración del plazo, el orden y el municipio del órgano.</p>
+        </li>
+      </ol>
+      <p class="nota">Según tu plan, los conectores personalizados pueden no estar disponibles o tener que activarlos el administrador de tu cuenta. En ChatGPT puede hacer falta el modo desarrollador.</p>
+      <p style="margin-top:2rem">En Claude Code se añade con esta orden:</p>
+      <code class="orden">claude mcp add --transport http plazos https://plazos.asistentelegal.si/mcp</code>
+    </div>
+  </section>
+
+  <section id="limites" class="seccion seccion--alterna">
+    <div class="ancho">
+      <h2>Límites</h2>
+      <p class="entradilla">El resultado es orientativo. Comprueba cada vencimiento con la resolución notificada y el calendario oficial: el cómputo es responsabilidad de quien lleva el asunto.</p>
+      <ul class="lista">
+        <li>En penal aplica las reglas generales y avisa de que en la instrucción todos los días son hábiles (art. 184.1 LOPJ), pero no decide cómo afecta a tu plazo.</li>
+        <li>En contencioso, si un plazo por meses cruza agosto, lo desplaza un mes y te avisa de que compruebes el criterio del tribunal.</li>
+        <li>No conoce la duración de cada trámite: tienes que indicarla tú.</li>
+        <li>No calcula plazos por horas ni de prescripción o caducidad.</li>
+      </ul>
+      <p class="nota">Para calcular solo necesita la fecha, la duración, el orden y el municipio. No hace falta que le des nombres ni datos del asunto, y no guarda tus consultas. Lo que escribas en tu asistente se rige por las condiciones de ese asistente.</p>
+      <p style="margin-top:2rem">El código está en <a href="https://github.com/setokenz/asistente-legal/tree/main/apps/plazos">GitHub</a>, con licencia AGPL-3.0. Los festivos proceden de <a href="https://festivos.io">festivos.io</a> (CC BY 4.0) y de los boletines oficiales.</p>
+    </div>
+  </section>
+
+  <section class="seccion cortesia">
+    <div class="ancho cortesia__fila">
+      <a href="https://tacticalegal.pro"><img src="../img/tactica-legal.svg" alt="Táctica Legal" width="260"></a>
+      <p>Una herramienta de cortesía de <strong>Táctica Legal</strong>, abogados.<br>
+        <a href="https://tacticalegal.pro">tacticalegal.pro</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="ancho">
+    <p><a href="../">Asistente Legal</a> · <a href="https://tacticalegal.pro">Táctica Legal</a>, abogados</p>
+  </div>
+</footer>
+
+<script src="copiar.js"></script>
+</body>
+</html>
