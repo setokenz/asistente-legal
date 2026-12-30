@@ -204,3 +204,8 @@ def test_fiestas_locales_de_castilla_la_mancha_2027():
     assert {f.fecha for f in fiestas_locales_propias("45168", 2027)} == {date(2027, 3, 19), date(2027, 3, 29)}
     sedes = {m.ine_sede for m in lugares._datos()[0].values() if m.ccaa == "Castilla-La Mancha"}
     assert len(sedes) == 31 and all(len(fiestas_locales_propias(s, 2027)) == 2 for s in sedes)
+
+
+def test_el_primer_dia_del_plazo_es_el_primer_habil():
+    assert plazo("2026-12-18", 20, "dias", "civil")["primer_dia_del_plazo"] == "lunes 21/12/2026"
+    assert plazo("2027-01-15", 1, "meses", "civil")["primer_dia_del_plazo"] == "sábado 16/01/2027"

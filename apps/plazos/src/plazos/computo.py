@@ -212,7 +212,9 @@ def calcular(fecha_notificacion: date, cantidad: int, unidad: str, ctx: Contexto
     }
     if efectos != fecha_notificacion:
         resultado["notificacion_surte_efectos"] = texto(efectos)
-    resultado["primer_dia_del_plazo"] = texto(efectos + UN_DIA)
+    # En los plazos por días hábiles, el primero que cuenta es el primer hábil, no el siguiente natural.
+    primero = ctx.siguiente_habil(efectos) if unidad == "dias" and not dias_naturales else efectos + UN_DIA
+    resultado["primer_dia_del_plazo"] = texto(primero)
 
     # 4. Día de gracia.
     if reg.precepto_gracia:

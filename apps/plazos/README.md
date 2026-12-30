@@ -24,7 +24,9 @@ The interface is in Spanish.
 
 ### Install and connect
 
-Requires Python 3.11 or later.
+The hosted server needs no installation: add `https://plazos.asistentelegal.si/mcp` as a custom connector in your assistant ([instructions, in Spanish](https://asistentelegal.si/plazos/)).
+
+To run your own copy, it requires Python 3.11 or later.
 
 ```bash
 pip install ./apps/plazos

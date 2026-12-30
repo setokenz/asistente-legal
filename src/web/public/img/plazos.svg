@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 176" role="img" aria-label="Plazos">
+  <rect width="176" height="176" fill="#1E5A66"/>
+  <rect x="38" y="46" width="100" height="92" rx="6" fill="#FFFFFF"/>
+  <path d="M38 68h100" stroke="#1E5A66" stroke-width="4"/>
+  <path d="M62 36v20M114 36v20" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+  <g fill="#D9DEDF"><rect x="52" y="80" width="14" height="12"/><rect x="74" y="80" width="14" height="12"/><rect x="96" y="80" width="14" height="12"/><rect x="52" y="100" width="14" height="12"/><rect x="74" y="100" width="14" height="12"/></g>
+  <rect x="94" y="98" width="30" height="26" rx="3" fill="#1E5A66"/>
+  <path d="M101 111l6 6 11-12" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

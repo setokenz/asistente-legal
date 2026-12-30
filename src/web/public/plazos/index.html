@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plazos: cómputo de plazos desde tu asistente de IA — Asistente Legal</title>
+  <meta name="description" content="Plazos calcula vencimientos procesales y administrativos en España desde Claude, ChatGPT u otro asistente de IA, con los festivos de la sede del órgano y el precepto de cada regla.">
+  <link rel="icon" href="../img/plazos.svg">
+  <link rel="stylesheet" href="../estilos.css">
+  <link rel="stylesheet" href="plazos.css">
+</head>
+<body>
+
+<header class="cabecera">
+  <div class="ancho cabecera__fila">
+    <a class="marca" href="../">Asistente Legal</a>
+    <nav class="menu" aria-label="Secciones">
+      <a href="#ejemplo">Ejemplo</a>
+      <a href="#que-ofrece">Qué ofrece</a>
+      <a href="#conectar">Cómo se instala</a>
+      <a href="#limites">Límites</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="portada">
+    <div class="ancho portada__fila">
+      <div class="portada__texto">
+        <p class="migas"><a href="../">Aplicaciones</a> / Plazos</p>
+        <h1>Pregunta a tu asistente de IA cuándo vence el plazo</h1>
+        <p class="entradilla"><strong>Plazos</strong> es un conector para Claude, ChatGPT y otros asistentes. Cuenta los días con los festivos de la sede del órgano y te dice qué ha descontado y por qué precepto.</p>
+        <div class="acciones">
+          <a class="boton" href="#conectar">Instalar Plazos</a>
+          <a class="enlace-secundario" href="#ejemplo">Ver un ejemplo</a>
+        </div>
+        <p class="detalle-descarga">Gratuito y de código abierto · Sin registro</p>
+      </div>
+      <img class="portada__icono" src="../img/plazos.svg" alt="" width="176" height="176">
+    </div>
+  </section>
+
+  <section id="ejemplo" class="seccion">
+    <div class="ancho">
+      <h2>Un ejemplo</h2>
+      <div class="consulta">
+        <div class="consulta__pregunta">
+          <p class="consulta__quien">Tú preguntas</p>
+          <p>Me han notificado el 18 de diciembre de 2026 una resolución civil en València y tengo 20 días. ¿Cuándo vence?</p>
+        </div>
+        <div class="consulta__respuesta">
+          <p class="consulta__quien">Plazos calcula</p>
+          <p class="consulta__vence">Lunes, 1 de febrero de 2027</p>
+          <dl>
+            <div><dt>Día de gracia</dt><dd>Martes, 2 de febrero, hasta las 15:00 (art. 135.5 LEC)</dd></div>
+            <div><dt>No cuentan</dt><dd>Sábados y domingos; del 24 de diciembre al 6 de enero; el 22 de enero, San Vicente Mártir, fiesta local de València</dd></div>
+            <div><dt>Reglas</dt><dd>Arts. 130.2 y 133.1 LEC; arts. 182.1, 183 y 185 LOPJ</dd></div>
+            <div><dt>Festivos</dt><dd>BOE y DOGV n.º 10508, de 4 de diciembre de 2026</dd></div>
+          </dl>
+        </div>
+      </div>
+      <p class="nota">Con el mismo plazo en Llíria, el vencimiento es el viernes 29 de enero: allí el 22 de enero no es fiesta.</p>
+    </div>
+  </section>
+
+  <section id="que-ofrece" class="seccion seccion--alterna">
+    <div class="ancho">
+      <h2>Qué ofrece</h2>
+      <div class="rejilla">
+        <article>
+          <h3>Las reglas de cada orden</h3>
+          <p>Civil, penal, social, contencioso y procedimiento administrativo, con lo que cambia en agosto y en Navidad.</p>
+        </article>
+        <article>
+          <h3>Los festivos que tocan</h3>
+          <p>Conoce los 431 partidos judiciales y usa los festivos de su sede. En vía administrativa cuenta también los del municipio del interesado.</p>
+        </article>
+        <article>
+          <h3>Todo citado</h3>
+          <p>Cada respuesta trae los preceptos, con enlace al BOE, y el boletín del que sale cada festivo.</p>
+        </article>
+        <article>
+          <h3>Avisa cuando le falta un dato</h3>
+          <p>Si no se ha publicado el calendario de un año, no calcula. Si faltan las fiestas locales de un municipio, te lo dice.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="conectar" class="seccion">
+    <div class="ancho">
+      <h2>Cómo se instala</h2>
+      <p class="entradilla">No se descarga ningún programa. Se añade a tu asistente con esta dirección, una sola vez y desde el navegador del ordenador:</p>
+      <div class="direccion">
+        <code id="direccion">https://plazos.asistentelegal.si/mcp</code>
+        <button class="boton" type="button" data-copiar="direccion" aria-live="polite" hidden>Copiar</button>
+      </div>
+
+      <div class="guias">
+        <article id="claude">
+          <h3>En Claude</h3>
+          <ol class="lista">
+            <li>Abre <a href="https://claude.ai/customize/connectors">la página de conectores de Claude</a>.</li>
+            <li>Pulsa <b>+ Añadir</b> (<i lang="en">Add</i>) y elige <b>Añadir conector personalizado</b> (<i lang="en">Add custom connector</i>).</li>
+            <li>Pega la dirección y pulsa <b>Continuar</b> (<i lang="en">Continue</i>).</li>
+            <li>En el método de inicio de sesión, elige <b>Sin inicio de sesión</b> (<i lang="en">No sign-in</i>).</li>
+            <li>Pulsa <b>Añadir</b> (<i lang="en">Add</i>).</li>
+            <li>En una conversación, pulsa el botón <b>+</b>, entra en <b>Conectores</b> y comprueba que Plazos está activado.</li>
+          </ol>
+          <p class="guias__plan">Funciona con todos los planes. El gratuito admite un solo conector personalizado. En los planes de equipo y empresa lo añade primero un propietario de la cuenta, y después cada persona pulsa <b>Conectar</b>. Una vez añadido, también funciona en el móvil.</p>
+        </article>
+
+        <article id="chatgpt">
+          <h3>En ChatGPT</h3>
+          <ol class="lista">
+            <li>Abre <a href="https://chatgpt.com/plugins">la página de plugins de ChatGPT</a>.</li>
+            <li>Pulsa el botón <b>+</b> y elige <b>Añadir servidor MCP personalizado</b> (<i lang="en">Add custom MCP server</i>).</li>
+            <li>Ponle de nombre «Plazos» y pega la dirección en <b>Conexión</b> (<i lang="en">Connection</i>).</li>
+            <li>En la autenticación, indica que no necesita ninguna.</li>
+            <li>ChatGPT muestra un aviso de riesgo, igual que con cualquier servidor que no es suyo. Léelo y, si estás conforme, marca la casilla.</li>
+            <li>Pulsa <b>Crear como plugin</b> (<i lang="en">Create as a plugin</i>) e instálalo.</li>
+            <li>Abre una conversación nueva, escribe <b>@</b> y elige Plazos.</li>
+          </ol>
+          <p class="guias__plan">Depende de tu plan y de los permisos de tu cuenta. En el plan Business solo pueden añadirlo los administradores y propietarios. No se puede añadir desde el móvil.</p>
+        </article>
+
+        <article id="otros">
+          <h3>En otros asistentes</h3>
+          <p>Sirve cualquiera que admita servidores MCP remotos. Busca en sus ajustes «MCP» o «conectores» y usa estos datos:</p>
+          <ul class="lista">
+            <li>Tipo: HTTP (<i lang="en">Streamable HTTP</i>)</li>
+            <li>Dirección: la de arriba</li>
+            <li>Autenticación: ninguna</li>
+          </ul>
+          <p>En Claude Code, escribe esta orden en el terminal:</p>
+          <code class="orden">claude mcp add --transport http plazos https://plazos.asistentelegal.si/mcp</code>
+        </article>
+
+        <article id="comprobar">
+          <h3>Comprueba que funciona</h3>
+          <p>Pregunta a tu asistente:</p>
+          <p class="orden orden--texto">Usa Plazos: notificación del 18 de diciembre de 2026, 20 días, orden civil, València. ¿Cuándo vence?</p>
+          <p>Tiene que contestar <b>lunes, 1 de febrero de 2027</b>. Si responde sin mencionar Plazos, puede haber contado los días por su cuenta: pídele expresamente que lo use.</p>
+          <p>Al preguntar, indica siempre la fecha de notificación, la duración del plazo, el orden y el municipio del órgano. Si la notificación llegó a través del procurador, dilo también.</p>
+        </article>
+      </div>
+      <p class="nota">Los menús de Claude y ChatGPT cambian a menudo. Estos pasos se comprobaron en su ayuda oficial el 30 de diciembre de 2026: <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">ayuda de Claude</a> y <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">ayuda de ChatGPT</a>, en inglés.</p>
+    </div>
+  </section>
+
+  <section id="limites" class="seccion seccion--alterna">
+    <div class="ancho">
+      <h2>Límites</h2>
+      <p class="entradilla">El resultado es orientativo. Comprueba cada vencimiento con la resolución notificada y el calendario oficial: el cómputo es responsabilidad de quien lleva el asunto.</p>
+      <ul class="lista">
+        <li>En penal aplica las reglas generales y avisa de que en la instrucción todos los días son hábiles (art. 184.1 LOPJ), pero no decide cómo afecta a tu plazo.</li>
+        <li>En contencioso, si un plazo por meses cruza agosto, lo desplaza un mes y te avisa de que compruebes el criterio del tribunal.</li>
+        <li>No conoce la duración de cada trámite: tienes que indicarla tú.</li>
+        <li>No calcula plazos por horas ni de prescripción o caducidad.</li>
+      </ul>
+      <p class="nota">Para calcular solo necesita la fecha, la duración, el orden y el municipio. No hace falta que le des nombres ni datos del asunto, y no guarda tus consultas. Lo que escribas en tu asistente se rige por las condiciones de ese asistente.</p>
+      <p style="margin-top:2rem">El código está en <a href="https://github.com/setokenz/asistente-legal/tree/main/apps/plazos">GitHub</a>, con licencia AGPL-3.0. Los festivos proceden de <a href="https://festivos.io">festivos.io</a> (CC BY 4.0) y de los boletines oficiales.</p>
+    </div>
+  </section>
+
+  <section class="seccion cortesia">
+    <div class="ancho cortesia__fila">
+      <a href="https://tacticalegal.pro"><img src="../img/tactica-legal.svg" alt="Táctica Legal" width="260"></a>
+      <p>Una herramienta de cortesía de <strong>Táctica Legal</strong>, abogados.<br>
+        <a href="https://tacticalegal.pro">tacticalegal.pro</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="ancho">
+    <p><a href="../">Asistente Legal</a> · <a href="https://tacticalegal.pro">Táctica Legal</a>, abogados</p>
+  </div>
+</footer>
+
+<script src="copiar.js"></script>
+</body>
+</html>
