@@ -25,7 +25,7 @@ Comprobar("Sin aviso: v1.1 es la misma", !Actualizaciones.EsMasNueva("v1.1", v11
 Comprobar("Sin aviso: v1.0 es anterior", !Actualizaciones.EsMasNueva("v1.0", v11));
 Comprobar("Sin aviso: etiqueta vacía o rara", !Actualizaciones.EsMasNueva("", v11) &&
     !Actualizaciones.EsMasNueva(null, v11) && !Actualizaciones.EsMasNueva("beta", v11));
-Comprobar("La versión del programa es 1.3", Actualizaciones.VersionInstalada.ToString(2) == "1.3",
+Comprobar("La versión del programa es 1.3.1", Actualizaciones.VersionInstalada.ToString(3) == "1.3.1",
     $"({Actualizaciones.VersionInstalada})");
 
 // 0 bis. «Actualizar ahora»: solo se acepta el paquete de este repositorio y con su huella.
@@ -54,6 +54,46 @@ cfgPerfiles.CambiarPerfil(perfilInicial);
 Comprobar("Perfiles: cada uno conserva su texto y su imagen",
     cfgPerfiles.TextoFirma == "Antiguo" && !cfgPerfiles.IncluirImagen &&
     cfgPerfiles.Perfiles[1].TextoFirma == "Nuevo" && cfgPerfiles.Perfiles[1].IncluirImagen);
+
+// 0 quater. Certificados: se ofrecen todos los de firma, aunque la configuración prefiera un titular.
+using (var claveAc = RSA.Create(2048))
+{
+    const X509KeyUsageFlags Firma = X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation;
+    X509Certificate2 Crear(string titular, string? emisor, X509KeyUsageFlags? uso, string? eku = null, int dias = 30)
+    {
+        var clave = RSA.Create(2048);
+        var pet = new CertificateRequest(titular, clave, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        if (uso is { } u) pet.CertificateExtensions.Add(new X509KeyUsageExtension(u, true));
+        if (eku is not null) pet.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid(eku) }, false));
+        var desde = DateTimeOffset.Now.AddDays(-20);
+        var hasta = DateTimeOffset.Now.AddDays(dias);
+        if (emisor is null) return pet.CreateSelfSigned(desde, hasta);
+        using var emitido = pet.Create(new X500DistinguishedName(emisor),
+            X509SignatureGenerator.CreateForRSA(claveAc, RSASignaturePadding.Pkcs1), desde, hasta, RandomNumberGenerator.GetBytes(8));
+        return emitido.CopyWithPrivateKey(clave);
+    }
+
+    const string Cliente = "1.3.6.1.5.5.7.3.2";
+    var propio = Crear("CN=PERSONA PROPIA - 00000000T, G=PERSONA, SN=PROPIA", "CN=AC FNMT Usuarios", Firma);
+    var ajeno = Crear("CN=PERSONA AJENA - 00000001R, G=PERSONA, SN=AJENA", "CN=AC FNMT Usuarios", Firma, dias: 900);
+    var empresa = Crear("CN=00000001R PERSONA AJENA (R: B00000000), G=PERSONA, SN=AJENA, O=EMPRESA DE PRUEBA SL, OID.2.5.4.97=VATES-B00000000",
+        "CN=UANATACA CA1 2021", Firma, dias: 900);
+    var caducado = Crear("CN=CADUCADO", "CN=AC FNMT Usuarios", Firma, dias: -1);
+    var servidor = Crear("CN=localhost", null, X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, "1.3.6.1.5.5.7.3.1");
+    var equipo = Crear("CN=" + Guid.NewGuid(), "CN=MS-Organization-Access", null, Cliente);
+    var interno = Crear("CN=trust_" + Guid.NewGuid(), null, X509KeyUsageFlags.DigitalSignature);
+    var todos = new[] { empresa, ajeno, caducado, servidor, equipo, interno, propio };
+
+    var cfgFiltro = new AppConfig { TitularContiene = "PROPIA", EmisoresAdmitidos = { "FNMT", "ACA" }, UltimoEmisor = "FNMT" };
+    var ofrecidos = CertificateSelector.Elegir(todos, cfgFiltro).Select(c => c.Certificado).ToList();
+    Comprobar("Certificados: salen los de otras personas y empresas", ofrecidos.Contains(ajeno) && ofrecidos.Contains(empresa));
+    Comprobar("Certificados: el titular preferido sale primero", ofrecidos[0] == propio);
+    Comprobar("Certificados: fuera caducados y técnicos", ofrecidos.Count == 3, $"({ofrecidos.Count} de {todos.Length})");
+    Comprobar("Certificados: sin preferencias salen los mismos", CertificateSelector.Elegir(todos, new AppConfig()).Count == 3);
+    Comprobar("Certificados: el de empresa muestra la empresa",
+        new Candidato(empresa, "UANATACA").ToString() == "EMPRESA DE PRUEBA SL (Persona Ajena) — UANATACA" &&
+        TextoSello.Empresa(propio) == "", $"({new Candidato(empresa, "UANATACA")})");
+}
 
 // 1. Word exporta a PDF un documento con fuentes que no son las estándar de PDF.
 string pdf;
@@ -114,8 +154,6 @@ File.WriteAllBytes(imagenPrueba, Convert.FromBase64String( // PNG de 1 x 1 píxe
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="));
 
 var cfg = new AppConfig { ImagenFirma = imagenPrueba };
-Comprobar("Sin filtros se admite cualquier certificado",
-    cfg.TitularContiene == "" && cfg.EmisoresAdmitidos.Count == 0);
 foreach (bool conImagen in new[] { true, false })
 {
     string firmado = Path.Combine(carpeta, conImagen ? "prueba_firmado_con_imagen.pdf" : "prueba_firmado_sin_imagen.pdf");

@@ -9,6 +9,8 @@ public static partial class TextoSello
 {
     private const string OidNombre = "2.5.4.42";      // givenName
     private const string OidApellidos = "2.5.4.4";    // surname
+    private const string OidOrganizacion = "2.5.4.10";
+    private const string OidNifEmpresa = "2.5.4.97";  // organizationIdentifier: solo en los de representante
 
     [GeneratedRegex(@"\b\d{8}[A-Za-z]\b")]
     private static partial Regex PatronNif();
@@ -54,6 +56,21 @@ public static partial class TextoSello
 
         var cultura = CultureInfo.GetCultureInfo("es-ES");
         return cultura.TextInfo.ToTitleCase(resultado.Trim().ToLower(cultura));
+    }
+
+    /// <summary>Empresa o entidad representada, o vacío si el certificado es de una persona.</summary>
+    public static string Empresa(X509Certificate2 cert)
+    {
+        string organizacion = "";
+        bool representante = false;
+        foreach (var rdn in cert.SubjectName.EnumerateRelativeDistinguishedNames())
+        {
+            if (rdn.HasMultipleElements) continue;
+            string? oid = rdn.GetSingleElementType().Value;
+            if (oid == OidOrganizacion) organizacion = rdn.GetSingleElementValue() ?? "";
+            else if (oid == OidNifEmpresa) representante = true;
+        }
+        return representante ? organizacion.Trim() : "";
     }
 
     public static string Nif(X509Certificate2 cert)

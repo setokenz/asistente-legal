@@ -614,10 +614,7 @@ public partial class MainWindow : Window
         ListaCertificados.ItemsSource = candidatos;
         if (candidatos.Count == 0)
         {
-            DetalleCertificado.Text = "No hay ningún certificado de firma vigente en el almacén de Windows" +
-                (string.IsNullOrEmpty(_cfg.TitularContiene) ? "" : $" a nombre de «{_cfg.TitularContiene}»") +
-                (_cfg.EmisoresAdmitidos.Count == 0 ? "." : $" emitido por {string.Join(" o ", _cfg.EmisoresAdmitidos)}.");
-            DetalleCertificado.TextWrapping = TextWrapping.Wrap;
+            DetalleCertificado.Text = "No hay ningún certificado de firma vigente en el almacén de Windows.";
             CasillaPredeterminado.IsEnabled = false;
             return;
         }
@@ -631,7 +628,10 @@ public partial class MainWindow : Window
         string huella = _cfg.Activo.Certificado;
         var delPerfil = candidatos.FirstOrDefault(c =>
             c.Certificado.Thumbprint.Equals(huella, StringComparison.OrdinalIgnoreCase));
-        ListaCertificados.SelectedItem = delPerfil ?? candidatos[0];
+        // El predeterminado por emisor, de antes de los perfiles, manda sobre el último usado.
+        var ultimo = _cfg.EmisorPredeterminado.Length > 0 ? null : candidatos.FirstOrDefault(c =>
+            c.Certificado.Thumbprint.Equals(_cfg.Activo.UltimoCertificado, StringComparison.OrdinalIgnoreCase));
+        ListaCertificados.SelectedItem = delPerfil ?? ultimo ?? candidatos[0];
         AlCambiarCertificado(ListaCertificados, null!);
         if (delPerfil is null && huella.Length > 0)
             DetalleCertificado.Text = "El certificado de este perfil ya no está en el equipo o ha caducado: elige otro.";
@@ -644,10 +644,10 @@ public partial class MainWindow : Window
         // Sin certificado fijo en el perfil vale el predeterminado de antes de los perfiles (por emisor).
         CasillaPredeterminado.IsChecked = candidato is not null && (huella.Length > 0
             ? candidato.Certificado.Thumbprint.Equals(huella, StringComparison.OrdinalIgnoreCase)
-            : candidato.Emisor.Equals(_cfg.EmisorPredeterminado, StringComparison.OrdinalIgnoreCase));
+            : CertificateSelector.Contiene(candidato.Emisor, _cfg.EmisorPredeterminado));
         DetalleCertificado.Text = candidato is null
             ? ""
-            : $"Válido hasta el {candidato.Certificado.NotAfter:dd/MM/yyyy}";
+            : $"{candidato}\nVálido hasta el {candidato.Certificado.NotAfter:dd/MM/yyyy}";
         ActualizarVistaPrevia();
         ActualizarBoton();
     }
@@ -725,6 +725,7 @@ public partial class MainWindow : Window
         }
 
         _cfg.UltimoEmisor = candidato.Emisor;
+        _cfg.Activo.UltimoCertificado = candidato.Certificado.Thumbprint;
         _cfg.Guardar();
         _firmado = true;
 

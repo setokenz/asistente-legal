@@ -21,11 +21,11 @@ public sealed class AppConfig
     public PerfilFirma Activo => Perfiles.FirstOrDefault(p => p.Id == PerfilActivo)
         ?? throw new InvalidOperationException("No hay ningún perfil activo.");
 
-    /// <summary>Texto que debe aparecer en el titular del certificado. Vacío = cualquier titular.</summary>
+    /// <summary>Los certificados cuyo titular contiene este texto salen primero. No oculta los demás.</summary>
     public string TitularContiene { get; set; } = "";
 
     /// <summary>
-    /// Emisores admitidos (basta con que el emisor contenga uno de ellos). Vacío = cualquier emisor.
+    /// Los certificados de estos emisores salen antes que el resto. No oculta los demás.
     /// </summary>
     public List<string> EmisoresAdmitidos { get; set; } = new();
 
@@ -189,7 +189,7 @@ public sealed class AppConfig
     {
         ComprobarNombre(nombre, excepto: null);
         VolcarEnActivo();
-        var nuevo = new PerfilFirma { Nombre = nombre.Trim(), Certificado = Activo.Certificado };
+        var nuevo = new PerfilFirma { Nombre = nombre.Trim(), Certificado = Activo.Certificado, UltimoCertificado = Activo.UltimoCertificado };
         nuevo.CopiarDe(this);
         Perfiles.Add(nuevo);
         PerfilActivo = nuevo.Id;
@@ -280,6 +280,9 @@ public sealed class PerfilFirma
 
     /// <summary>Huella del certificado de este perfil. Vacío = el que proponga el programa.</summary>
     public string Certificado { get; set; } = "";
+
+    /// <summary>Huella del último certificado con que se firmó en este perfil; se propone al abrir.</summary>
+    public string UltimoCertificado { get; set; } = "";
 
     public string TextoFirma { get; set; } = "";
     public string ImagenFirma { get; set; } = "";
