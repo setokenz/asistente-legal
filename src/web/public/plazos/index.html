@@ -17,7 +17,7 @@
     <nav class="menu" aria-label="Secciones">
       <a href="#ejemplo">Ejemplo</a>
       <a href="#que-ofrece">Qué ofrece</a>
-      <a href="#conectar">Cómo se conecta</a>
+      <a href="#conectar">Cómo se instala</a>
       <a href="#limites">Límites</a>
     </nav>
   </div>
@@ -31,7 +31,7 @@
         <h1>Pregunta a tu asistente de IA cuándo vence el plazo</h1>
         <p class="entradilla"><strong>Plazos</strong> es un conector para Claude, ChatGPT y otros asistentes. Cuenta los días con los festivos de la sede del órgano y te dice qué ha descontado y por qué precepto.</p>
         <div class="acciones">
-          <a class="boton" href="#conectar">Conectar Plazos</a>
+          <a class="boton" href="#conectar">Instalar Plazos</a>
           <a class="enlace-secundario" href="#ejemplo">Ver un ejemplo</a>
         </div>
         <p class="detalle-descarga">Gratuito y de código abierto · Sin registro</p>
@@ -89,29 +89,62 @@
 
   <section id="conectar" class="seccion">
     <div class="ancho">
-      <h2>Cómo se conecta</h2>
-      <p class="entradilla">No se instala nada. Solo tienes que dar esta dirección a tu asistente:</p>
+      <h2>Cómo se instala</h2>
+      <p class="entradilla">No se descarga ningún programa. Se añade a tu asistente con esta dirección, una sola vez y desde el navegador del ordenador:</p>
       <div class="direccion">
         <code id="direccion">https://plazos.asistentelegal.si/mcp</code>
         <button class="boton" type="button" data-copiar="direccion" aria-live="polite" hidden>Copiar</button>
       </div>
-      <ol class="pasos">
-        <li>
-          <h3>Abre los conectores</h3>
-          <p>En Claude o ChatGPT, entra en los ajustes y busca «Conectores».</p>
-        </li>
-        <li>
-          <h3>Añade uno personalizado</h3>
-          <p>Ponle de nombre «Plazos» y pega la dirección. No pide usuario ni contraseña.</p>
-        </li>
-        <li>
-          <h3>Pregunta</h3>
-          <p>Indica la fecha de notificación, la duración del plazo, el orden y el municipio del órgano.</p>
-        </li>
-      </ol>
-      <p class="nota">Según tu plan, los conectores personalizados pueden no estar disponibles o tener que activarlos el administrador de tu cuenta. En ChatGPT puede hacer falta el modo desarrollador.</p>
-      <p style="margin-top:2rem">En Claude Code se añade con esta orden:</p>
-      <code class="orden">claude mcp add --transport http plazos https://plazos.asistentelegal.si/mcp</code>
+
+      <div class="guias">
+        <article id="claude">
+          <h3>En Claude</h3>
+          <ol class="lista">
+            <li>Abre <a href="https://claude.ai/customize/connectors">la página de conectores de Claude</a>.</li>
+            <li>Pulsa <b>+ Añadir</b> (<i lang="en">Add</i>) y elige <b>Añadir conector personalizado</b> (<i lang="en">Add custom connector</i>).</li>
+            <li>Pega la dirección y pulsa <b>Continuar</b> (<i lang="en">Continue</i>).</li>
+            <li>En el método de inicio de sesión, elige <b>Sin inicio de sesión</b> (<i lang="en">No sign-in</i>).</li>
+            <li>Pulsa <b>Añadir</b> (<i lang="en">Add</i>).</li>
+            <li>En una conversación, pulsa el botón <b>+</b>, entra en <b>Conectores</b> y comprueba que Plazos está activado.</li>
+          </ol>
+          <p class="guias__plan">Funciona con todos los planes. El gratuito admite un solo conector personalizado. En los planes de equipo y empresa lo añade primero un propietario de la cuenta, y después cada persona pulsa <b>Conectar</b>. Una vez añadido, también funciona en el móvil.</p>
+        </article>
+
+        <article id="chatgpt">
+          <h3>En ChatGPT</h3>
+          <ol class="lista">
+            <li>Abre <a href="https://chatgpt.com/plugins">la página de plugins de ChatGPT</a>.</li>
+            <li>Pulsa el botón <b>+</b> y elige <b>Añadir servidor MCP personalizado</b> (<i lang="en">Add custom MCP server</i>).</li>
+            <li>Ponle de nombre «Plazos» y pega la dirección en <b>Conexión</b> (<i lang="en">Connection</i>).</li>
+            <li>En la autenticación, indica que no necesita ninguna.</li>
+            <li>ChatGPT muestra un aviso de riesgo, igual que con cualquier servidor que no es suyo. Léelo y, si estás conforme, marca la casilla.</li>
+            <li>Pulsa <b>Crear como plugin</b> (<i lang="en">Create as a plugin</i>) e instálalo.</li>
+            <li>Abre una conversación nueva, escribe <b>@</b> y elige Plazos.</li>
+          </ol>
+          <p class="guias__plan">Depende de tu plan y de los permisos de tu cuenta. En el plan Business solo pueden añadirlo los administradores y propietarios. No se puede añadir desde el móvil.</p>
+        </article>
+
+        <article id="otros">
+          <h3>En otros asistentes</h3>
+          <p>Sirve cualquiera que admita servidores MCP remotos. Busca en sus ajustes «MCP» o «conectores» y usa estos datos:</p>
+          <ul class="lista">
+            <li>Tipo: HTTP (<i lang="en">Streamable HTTP</i>)</li>
+            <li>Dirección: la de arriba</li>
+            <li>Autenticación: ninguna</li>
+          </ul>
+          <p>En Claude Code, escribe esta orden en el terminal:</p>
+          <code class="orden">claude mcp add --transport http plazos https://plazos.asistentelegal.si/mcp</code>
+        </article>
+
+        <article id="comprobar">
+          <h3>Comprueba que funciona</h3>
+          <p>Pregunta a tu asistente:</p>
+          <p class="orden orden--texto">Usa Plazos: notificación del 18 de diciembre de 2026, 20 días, orden civil, València. ¿Cuándo vence?</p>
+          <p>Tiene que contestar <b>lunes, 1 de febrero de 2027</b>. Si responde sin mencionar Plazos, puede haber contado los días por su cuenta: pídele expresamente que lo use.</p>
+          <p>Al preguntar, indica siempre la fecha de notificación, la duración del plazo, el orden y el municipio del órgano. Si la notificación llegó a través del procurador, dilo también.</p>
+        </article>
+      </div>
+      <p class="nota">Los menús de Claude y ChatGPT cambian a menudo. Estos pasos se comprobaron en su ayuda oficial el 30 de diciembre de 2026: <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">ayuda de Claude</a> y <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">ayuda de ChatGPT</a>, en inglés.</p>
     </div>
   </section>
 
