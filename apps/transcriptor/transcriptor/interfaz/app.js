@@ -1517,4 +1517,87 @@ preguntas.addEventListener("click", async (e) => {
   }
 });
 
+// --- Versión nueva --------------------------------------------------------------------------
+
+async function comprobarVersion(ahora = false) {
+  let v;
+  try {
+    v = await api("version" + (ahora ? "?ahora=1" : ""));
+  } catch (error) {
+    if (ahora) avisar(error.message, true); // sin haberlo pedido, no se molesta
+    return;
+  }
+  $("#version").textContent = `Transcriptor ${v.version}`;
+  $("#crear-acceso").hidden = !v.acceso;
+  $("#aviso-version").hidden = !v.nueva;
+  if (v.aviso) avisar(v.aviso.texto, v.aviso.error);
+  if (ahora && !v.nueva) avisar("Ya tienes la última versión.");
+  if (!v.nueva) return;
+  $("#version-titulo").textContent = `Hay una versión nueva: la ${v.nueva.numero}`;
+  $("#version-cambios").innerHTML = v.nueva.cambios.map((c) => `<li>${escapar(c)}</li>`).join("");
+  const boton = $("#version-instalar");
+  boton.dataset.web = v.nueva.instalable ? "" : v.web;
+  boton.textContent = v.nueva.instalable ? "Actualizar" : "Ir a la descarga";
+  if (ahora) $("#aviso-version").scrollIntoView({ block: "center" });
+}
+$("#version-buscar").addEventListener("click", async (e) => {
+  const boton = e.currentTarget;
+  boton.disabled = true;
+  await comprobarVersion(true);
+  boton.disabled = false;
+});
+$("#version-despues").addEventListener("click", async () => {
+  $("#aviso-version").hidden = true;
+  try { await api("version", { metodo: "POST", datos: { op: "despues" } }); } catch (_) { /* volverá a avisar */ }
+});
+$("#crear-acceso").addEventListener("click", async (e) => {
+  const boton = e.currentTarget;
+  boton.disabled = true;
+  try {
+    await api("version", { metodo: "POST", datos: { op: "acceso" } });
+    avisar("Hecho. Tienes «Transcriptor» en el escritorio.");
+  } catch (error) {
+    avisar(error.message, true);
+  }
+  boton.disabled = false;
+});
+$("#version-instalar").addEventListener("click", async (e) => {
+  const boton = e.currentTarget;
+  if (boton.dataset.web) { window.open(boton.dataset.web, "_blank", "noopener"); return; }
+  if (estado.subidas.some((s) => !s.error)) { avisar("Espera a que terminen de subir los vídeos.", true); return; }
+  boton.disabled = $("#version-despues").disabled = true;
+  boton.innerHTML = `<span class="girando">Actualizando…</span>`;
+  try {
+    const { reinicia } = await api("version", { metodo: "POST", datos: { op: "instalar" } });
+    if (reinicia) await esperarReinicio();
+  } catch (error) {
+    avisar(error.message, true);
+  }
+  boton.disabled = $("#version-despues").disabled = false;
+  boton.textContent = "Actualizar";
+});
+
+// El programa se cierra y se abre solo en la misma dirección. Se nota en que su código es otro.
+async function esperarReinicio() {
+  for (let i = 0; i < 120; i++) {
+    await new Promise((seguir) => setTimeout(seguir, 500));
+    try {
+      const pagina = await (await fetch("/", { cache: "no-store" })).text();
+      const codigo = pagina.match(/name="token" content="([^"]+)"/)?.[1];
+      if (codigo && codigo !== TOKEN) {
+        sessionStorage.setItem("terminos", $("#terminos").value); // lo escrito no se pierde al recargar
+        window.location.reload();
+        return new Promise(() => {}); // la página ya se está yendo
+      }
+    } catch (_) { /* aún está cerrado */ }
+  }
+  throw new Error("El programa no ha vuelto a abrirse. Cierra la ventana negra y ábrelo otra vez.");
+}
+if (sessionStorage.getItem("terminos")) {
+  $("#terminos").value = sessionStorage.getItem("terminos");
+  sessionStorage.removeItem("terminos");
+}
+
 refrescar();
+comprobarVersion();
+setInterval(comprobarVersion, 6 * 3600 * 1000); // por si se deja abierto varios días

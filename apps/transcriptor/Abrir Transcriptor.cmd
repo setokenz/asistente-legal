@@ -23,5 +23,5 @@ if errorlevel 1 (
     exit /b 1
   )
 )
-py -m transcriptor.web
-if errorlevel 1 pause
+rem Todo en una línea: este archivo puede cambiar mientras el programa está abierto, al actualizarse.
+(py -m transcriptor.web & if errorlevel 1 pause) & exit /b

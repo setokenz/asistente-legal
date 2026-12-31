@@ -137,6 +137,10 @@ select { cursor: pointer; }
 .aviso { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; padding: 12px 16px; border-radius: var(--radio); background: var(--tarjeta); box-shadow: var(--sombra); }
 .aviso--atencion { background: #FDF0EE; box-shadow: none; }
 .aviso--atencion p::before { content: "!"; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 10px; border-radius: 50%; background: var(--rojo); color: #fff; font-size: 13px; font-weight: 700; }
+.aviso--version { background: var(--acento-suave); box-shadow: none; align-items: flex-start; }
+.aviso--version p { font-weight: 600; }
+.aviso--version ul { margin: 4px 0 0; padding-left: 18px; }
+.pie-version { margin-top: 24px; }
 .aviso--suave { display: block; background: var(--fondo); box-shadow: none; margin: 0; font-size: 13px; }
 
 /* Editor */

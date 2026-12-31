@@ -29,7 +29,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import __version__
+from . import __version__, actualizar
 from .agentes import escribir_agentes
 from .audio import ErrorAudio, extraer
 from .modelo import Transcripcion, ajustar_turnos, escribir_atomico, texto_de
@@ -37,7 +37,7 @@ from .motores.deepgram import ErrorDeepgram
 from .motores.local import ErrorLocal
 from .preguntas import huella, lineas, pasajes, plantear, responder
 from .preguntas import situar as situar_citas
-from .proceso import carpeta_trabajo, cargar_env, guardar_clave, hay_clave, transcribir_audio
+from .proceso import CARPETA_PROGRAMA, carpeta_trabajo, cargar_env, guardar_clave, hay_clave, transcribir_audio
 from .revision import MODELO, NOMBRE_CLAVE_IA, ErrorRevision, aplicar, poner_nombres, revisar, situar, vigentes
 from .salida import escribir_documentos, escribir_docx, escribir_respuesta
 
@@ -59,7 +59,7 @@ EXTENSIONES = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".mpg", ".mpeg",
 MAX_DESHACER = 100
 MAX_RUTA = 255  # Windows no abre rutas de más de 260 caracteres
 MODOS_REVISION = ("no", "proponer", "aplicar")  # qué hacer con la IA al terminar de transcribir
-ESPERADOS = (ValueError, ErrorAudio, ErrorDeepgram, ErrorLocal, ErrorRevision)  # fallos que ya se explican solos
+ESPERADOS = (ValueError, ErrorAudio, ErrorDeepgram, ErrorLocal, ErrorRevision, actualizar.ErrorActualizacion)  # fallos que ya se explican solos
 
 
 @dataclass
@@ -115,6 +115,10 @@ class Servicio:
         self.cerrojo_documentos = threading.Lock()
         self.cola: queue.Queue[Trabajo] = queue.Queue()
         self.ajustes = self._leer_ajustes()
+        self.peticiones = 0  # órdenes que se están atendiendo ahora
+        self.actualizando = False
+        self.cambio: actualizar.Cambio | None = None  # versión nueva ya puesta: falta volver a abrir
+        self.aviso: dict | None = None  # lo que hay que contar al abrir la página
         self._cargar_anteriores()
         threading.Thread(target=self._procesar, daemon=True).start()
 
@@ -161,6 +165,32 @@ class Servicio:
     def _olvidar(self, t: Trabajo) -> None:
         if self.ajustes["fuera"].pop(str(t.carpeta), None) is not None:
             self._guardar_ajustes()
+
+    # --- Versión nueva ------------------------------------------------------------
+
+    def version(self, ahora: bool = False) -> dict:
+        nueva = actualizar.comprobar(ahora)
+        aviso, self.aviso = self.aviso, None
+        return {"version": __version__, "aviso": aviso, "web": actualizar.WEB,
+                "acceso": sys.platform == "win32" and actualizar.instalable(),
+                "nueva": nueva and {"numero": nueva["numero"], "cambios": nueva["cambios"],
+                                    "instalable": actualizar.instalable()}}
+
+    def actualizar(self) -> bool:
+        """Instala la última versión. Al volver, el programa tiene que cerrarse y abrirse otra vez."""
+        with self.cerrojo:
+            if self.actualizando:
+                raise ValueError("Ya se está actualizando.")
+            # La propia orden de actualizar cuenta como una petición.
+            if self.peticiones > 1 or any(t.estado not in ("lista", "error") or t.consulta for t in self.trabajos.values()):
+                raise ValueError("Hay algo a medias: una subida, una transcripción, una revisión o una pregunta. "
+                                 "Actualiza cuando termine.")
+            self.actualizando = True  # desde aquí no se admite ninguna orden más
+        try:
+            self.cambio = actualizar.instalar()
+        finally:
+            self.actualizando = self.cambio is not None
+        return self.actualizando
 
     # --- Trabajos -----------------------------------------------------------------
 
@@ -716,6 +746,8 @@ class Manejador(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(cuerpo)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if self.servicio.actualizando:  # que el navegador no siga hablando con la versión vieja
+            self.send_header("Connection", "close")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -750,7 +782,18 @@ class Manejador(BaseHTTPRequestHandler):
         self._atender("GET")
 
     def do_POST(self):
-        self._atender("POST")
+        s = self.servicio
+        with s.cerrojo:
+            admitida = not s.actualizando
+            s.peticiones += admitida
+        if not admitida:
+            self.close_connection = True  # queda sin leer lo que enviaba
+            return self._error(503, "El Transcriptor se está actualizando. Espera unos segundos.")
+        try:
+            self._atender("POST")
+        finally:
+            with s.cerrojo:
+                s.peticiones -= 1
 
     def _atender(self, metodo: str) -> None:
         url = urllib.parse.urlsplit(self.path)
@@ -770,6 +813,10 @@ class Manejador(BaseHTTPRequestHandler):
                                    "carpeta": str(s.carpeta), "destino": s.destino,
                                    "revision": s.ajustes["revision"], "version": __version__,
                                    "trabajos": [t.resumen() for t in trabajos]})
+            if metodo == "GET" and partes[1:] == ["version"]:
+                return self._json(s.version("ahora" in consulta))
+            if metodo == "POST" and partes[1:] == ["version"]:
+                return self._version(self._leer_json().get("op"))
             if metodo == "POST" and partes[1:] == ["clave"]:
                 datos = self._leer_json()
                 nombre = NOMBRE_CLAVE_IA if datos.get("servicio") == "anthropic" else "DEEPGRAM_API_KEY"
@@ -864,6 +911,8 @@ class Manejador(BaseHTTPRequestHandler):
             self.close_connection = True  # el navegador ha cortado; no hay a quién responder
         except SinVentana as error:
             self._error(501, str(error))
+        except actualizar.ErrorActualizacion as error:
+            self._error(502, str(error))
         except LookupError as error:
             self._error(404, str(error))
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
@@ -871,6 +920,21 @@ class Manejador(BaseHTTPRequestHandler):
         except Exception as error:
             traceback.print_exc()
             self._error(500, f"Error inesperado: {error}")
+
+    def _version(self, op: str | None) -> None:
+        if op == "despues":
+            actualizar.posponer()
+        elif op == "acceso":
+            actualizar.acceso_directo()
+        elif op == "instalar":
+            if self.servicio.actualizar():
+                self._json({"reinicia": True})
+                # Primero sale la respuesta; después se cierra el servidor y `main` lo vuelve a abrir.
+                return threading.Timer(0.3, self.server.shutdown).start()
+            return self._json({"reinicia": False})
+        else:
+            raise ValueError("Orden desconocida.")
+        self._json({"ok": True})
 
     def _subir(self, consulta: dict) -> None:
         nombre = (consulta.get("nombre") or ["grabacion"])[0]
@@ -1099,12 +1163,51 @@ def ocupar(carpeta: Path):
     return marca
 
 
+def liberar(marca) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+
+        try:
+            marca.seek(0)
+            msvcrt.locking(marca.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass  # no estaba reservada
+    marca.close()
+
+
+def reabrir(cambio: actualizar.Cambio, puerto: int, ultima: Path) -> int:
+    """Abre la versión recién instalada en la misma dirección, para que la página siga valiendo.
+
+    Este proceso se queda esperando porque la ventana negra es suya. Si la nueva no llega a abrirse,
+    se vuelve a poner la anterior.
+    """
+    def abrir(resultado: str) -> int:
+        ultima.unlink(missing_ok=True)
+        entorno = dict(os.environ, PYTHONPATH=str(CARPETA_PROGRAMA))
+        return subprocess.call([sys.executable, "-m", "transcriptor.web", "--puerto", str(puerto), "--no-abrir",
+                                "--tras-actualizar", resultado], env=entorno)
+
+    try:
+        codigo = abrir("bien")
+        if codigo != 0 and not ultima.exists():
+            print("La versión nueva no se ha podido abrir. Vuelvo a la anterior.")
+            cambio.deshacer()
+            codigo = abrir("mal")
+        return codigo
+    except KeyboardInterrupt:
+        return 0
+    except actualizar.ErrorActualizacion as error:
+        print(error)
+        return 1
+
+
 def main(argumentos: list[str] | None = None) -> int:
     import argparse
 
     analizador = argparse.ArgumentParser(prog="transcriptor.web", description="Abre la interfaz del transcriptor.")
     analizador.add_argument("--puerto", type=int, default=0, help="puerto local (por defecto, uno libre)")
     analizador.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
+    analizador.add_argument("--tras-actualizar", choices=("bien", "mal"), help=argparse.SUPPRESS)
     opciones = analizador.parse_args(argumentos)
 
     carpeta = carpeta_trabajo()
@@ -1118,17 +1221,28 @@ def main(argumentos: list[str] | None = None) -> int:
     servidor, _ = crear_servidor(opciones.puerto, carpeta)
     direccion = f"http://127.0.0.1:{servidor.server_port}/"
     ultima.write_text(direccion, encoding="utf-8")
-    print("Transcriptor abierto en el navegador.")
-    print(f"Si no se ha abierto solo, copia esta dirección en el navegador: {direccion}")
-    print(f"Las transcripciones se guardan en: {Manejador.servicio.carpeta}")
+    if opciones.tras_actualizar:
+        actualizar.limpiar()
+        bien = opciones.tras_actualizar == "bien"
+        texto = (f"Actualizado. Ya tienes la versión {__version__}." if bien else
+                 f"La versión nueva no se ha podido abrir en este ordenador. Sigues con la {__version__}.")
+        Manejador.servicio.aviso = {"texto": texto, "error": not bien}
+        print(f"\n{texto}")
+    else:
+        print("Transcriptor abierto en el navegador.")
+        print(f"Si no se ha abierto solo, copia esta dirección en el navegador: {direccion}")
+        print(f"Las transcripciones se guardan en: {Manejador.servicio.carpeta}")
     print("\nNo cierres esta ventana mientras uses el Transcriptor. Para salir, ciérrala.")
     if not opciones.no_abrir:
         threading.Timer(0.5, webbrowser.open, (direccion,)).start()
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:
-        pass
-    return 0
+        return 0
+    servidor.server_close()
+    liberar(reserva)
+    cambio = Manejador.servicio.cambio
+    return reabrir(cambio, servidor.server_port, ultima) if cambio else 0
 
 
 if __name__ == "__main__":

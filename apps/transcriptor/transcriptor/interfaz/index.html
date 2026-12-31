@@ -22,6 +22,17 @@
     <button type="button" class="boton" id="poner-clave">Escribir la clave</button>
   </div>
 
+  <section class="aviso aviso--version" id="aviso-version" aria-labelledby="version-titulo" hidden>
+    <div>
+      <p id="version-titulo"></p>
+      <ul class="secundario" id="version-cambios"></ul>
+    </div>
+    <span class="fila__botones">
+      <button type="button" class="boton-texto" id="version-despues">Más tarde</button>
+      <button type="button" class="boton" id="version-instalar">Actualizar</button>
+    </span>
+  </section>
+
   <h1 class="titulo-grande">Nueva transcripción</h1>
   <section class="grupo" aria-label="Opciones">
     <label class="fila fila--columna">
@@ -81,6 +92,9 @@
   <h2 class="titulo-grande">Transcripciones</h2>
   <ul class="grupo lista" id="lista"></ul>
   <p class="pie-grupo" id="carpeta"></p>
+  <p class="pie-grupo pie-version"><span id="version"></span>
+    <button type="button" class="boton-texto boton-texto--peque" id="version-buscar">Buscar una versión nueva</button>
+    <button type="button" class="boton-texto boton-texto--peque" id="crear-acceso" hidden>Poner un acceso directo en el escritorio</button></p>
 </main>
 
 <main id="editor" hidden>

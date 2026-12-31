@@ -37,9 +37,14 @@ def escribir_atomico(ruta: Path, texto: str) -> None:
         archivo.write(texto)
         archivo.flush()
         os.fsync(archivo.fileno())
+    reemplazar(temporal, ruta)
+
+
+def reemplazar(nuevo: Path, ruta: Path) -> None:
+    """Pone un archivo en el sitio de otro, de una vez."""
     for intento in range(6):
         try:
-            os.replace(temporal, ruta)
+            os.replace(nuevo, ruta)
             return
         except PermissionError:  # en Windows, un antivirus o la copia en la nube puede tenerlo cogido
             if intento == 5:

@@ -13,6 +13,7 @@
 - **Doubtful words.** Words the engine is unsure of are highlighted in yellow. It also gets words wrong *without* doubting them, so check any passage against the recording before quoting it.
 - **Outputs.** Word, plain text, subtitles (.srt) and a .json with all the data.
 - **A file for AI agents.** `*.ia.json` has one turn per line with its timestamp and speaker, explains how to read it, and flags doubtful words and anything no person has checked, and lists every passage corrected by hand with what the engine had written. It is updated with every correction.
+- **Updates itself.** When a new version is published the home screen says so and lists what is new. One click downloads it, installs it in the same folder and reopens the app; keys, settings and transcripts are not touched.
 - **Save it where you want.** The default is `Documents\Transcripciones`; you can pick another folder, such as the one for the case.
 
 > [!WARNING]
@@ -35,7 +36,7 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 >
 > The optional AI review and questions send the transcript's text to Anthropic, whose own API has no EU-only processing ([data residency](https://platform.claude.com/docs/en/manage-claude/data-residency)).
 
-<a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.5.0/Transcriptor.zip"><strong>Download Transcriptor 0.5.0</strong></a> (only this app, about 100 KB)
+<a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.6.0/Transcriptor.zip"><strong>Download Transcriptor 0.6.0</strong></a> (only this app, about 115 KB)
 
 ### Use on Windows
 
@@ -59,6 +60,18 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 Everything is saved in `Documents\Transcripciones` or the folder you choose, one folder per recording, with its sound (for listening while correcting) and its documents. The copy of the video is deleted as soon as its sound is extracted. If the app is closed halfway, the job shows up again in the list, ready to retry. «Eliminar» deletes a recording's sound, transcript and documents from the computer; your original video is never touched.
 
 The app runs on your own computer and only listens to it: it is not reachable from other computers.
+
+«Poner un acceso directo en el escritorio», at the bottom of the home screen, saves looking for the folder.
+
+### Updates
+
+From 0.6.0 on, the app asks GitHub at most once a day which versions are published. It sends nothing about you, your computer or your recordings, and it installs nothing unless you click «Actualizar». «Buscar una versión nueva», at the bottom of the home screen, checks right away.
+
+- The download must match the SHA-256 GitHub publishes for it, and the new version must start on your computer, before any file is changed.
+- Only the program's own files are replaced. If the new version then fails to open, the previous one is put back.
+- It will not update while a video is being uploaded or transcribed, or while Claude is working.
+- Only the copy unzipped from the download updates itself. A git clone or a `pip` install just links to the download page.
+- To turn the daily check off, put `{"avisar": false}` in `actualizaciones.json`, in `%APPDATA%\Transcriptor` (Windows) or `~/.config/transcriptor`.
 
 ### Use from the command line
 
@@ -107,6 +120,16 @@ Speaker detection uses the `pyannote/speaker-diarization-community-1` model: acc
 ```bash
 python -m unittest discover apps/transcriptor/tests
 ```
+
+### Publishing a version
+
+Raise the version in `transcriptor/__init__.py`, `pyproject.toml` and the download links, then build the package:
+
+```bash
+python apps/transcriptor/empaquetar.py
+```
+
+It checks the package the same way the app does before installing it, and prints the tag to use. Publish a pre-release with that exact tag (`transcriptor-vX.Y.Z`) and attach `Transcriptor.zip` without renaming it. The lines of the release notes that start with a dash are what users see as «what is new».
 
 ### License
 
