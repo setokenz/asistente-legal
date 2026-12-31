@@ -9,8 +9,10 @@ from __future__ import annotations
 import json
 import os
 import time
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import date
+from difflib import SequenceMatcher
+from itertools import groupby
 from pathlib import Path
 
 # Por debajo de esta confianza la palabra se marca para revisarla con el audio.
@@ -20,6 +22,9 @@ PAUSA_PARRAFO = 1.5
 LARGO_PARRAFO = 700
 # Tras una pausa así (un receso, un documento que se examina) se abre párrafo nuevo con su hora.
 PAUSA_CORTE = 10.0
+# Lo que se le supone a una palabra añadida a mano, que no tiene tiempo propio.
+DURA_PALABRA = 0.35
+MAX_CORRECCION = 5000  # caracteres que caben en una corrección
 
 
 def escribir_atomico(ruta: Path, texto: str) -> None:
@@ -49,10 +54,22 @@ class Palabra:
     fin: float
     hablante: int | None = None  # 1, 2, 3… por orden de aparición
     confianza: float | None = None
+    # Lo que puso el sistema, si una persona ha corregido o comprobado la palabra («» si la añadió
+    # ella). None: nadie la ha tocado. Una palabra quitada se queda en la lista con el texto vacío,
+    # para que el original no se pierda nunca.
+    original: str | None = None
 
     @property
     def dudosa(self) -> bool:
-        return self.confianza is not None and self.confianza < UMBRAL_DUDOSA
+        return self.original is None and self.confianza is not None and self.confianza < UMBRAL_DUDOSA
+
+    @property
+    def corregida(self) -> bool:
+        return self.original is not None and self.original != self.texto
+
+
+def texto_de(palabras: list[Palabra]) -> str:
+    return " ".join(p.texto for p in palabras if p.texto)
 
 
 @dataclass
@@ -61,16 +78,21 @@ class Intervencion:
     palabras: list[Palabra]
 
     @property
+    def visibles(self) -> list[Palabra]:
+        """Sin las que se han quitado al corregir."""
+        return [p for p in self.palabras if p.texto]
+
+    @property
     def inicio(self) -> float:
-        return self.palabras[0].inicio
+        return (self.visibles or self.palabras)[0].inicio
 
     @property
     def fin(self) -> float:
-        return self.palabras[-1].fin
+        return (self.visibles or self.palabras)[-1].fin
 
     @property
     def texto(self) -> str:
-        return " ".join(p.texto for p in self.palabras)
+        return texto_de(self.palabras)
 
 
 @dataclass
@@ -84,10 +106,13 @@ class Transcripcion:
     nombres: dict[str, str] = field(default_factory=dict)
     fecha: str = ""  # día en que se transcribió (AAAA-MM-DD); vacío si no se sabe
     ultimo_hablante: int = 0  # número más alto usado alguna vez
+    # Qué palabras se han añadido o retirado de la lista, por orden: [desde, hasta, retiradas, añadidas].
+    # Las propuestas de la IA y las citas señalan las palabras por su posición; con esto se recolocan.
+    movimientos: list[list] = field(default_factory=list)
 
     def nuevo_hablante(self) -> int:
         """Número para una persona nueva. No se reutiliza ninguno: heredaría el nombre de otra."""
-        usados = [self.ultimo_hablante, *self.hablantes(), *(int(n) for n in self.nombres)]
+        usados = [self.ultimo_hablante, *(p.hablante or 0 for p in self.palabras), *(int(n) for n in self.nombres)]
         self.ultimo_hablante = max(usados) + 1
         return self.ultimo_hablante
 
@@ -100,10 +125,66 @@ class Transcripcion:
         return agrupar(self.palabras)
 
     def hablantes(self) -> list[int]:
-        return sorted({p.hablante for p in self.palabras if p.hablante is not None})
+        return sorted({p.hablante for p in self.palabras if p.hablante is not None and p.texto})
+
+    def corregir_texto(self, desde: int, hasta: int, texto: str) -> list[Palabra] | None:
+        """Cambia lo que dicen las palabras [desde, hasta] por `texto`. Devuelve las que había, o None si no cambia nada."""
+        if len(texto) > MAX_CORRECCION:
+            raise ValueError("La corrección es demasiado larga. Hazla por partes.")
+        antes = self.palabras[desde:hasta + 1]
+        if len({p.hablante for p in antes if p.texto}) > 1:
+            raise ValueError("Ese tramo es de más de una persona. Corrige por separado lo que dice cada una.")
+        limpio = "".join(c if c.isprintable() else " " if c.isspace() else "" for c in texto)
+        tope = self.palabras[hasta + 1].inicio if hasta + 1 < len(self.palabras) else None
+        return self._sustituir(desde, hasta, reescribir(antes, limpio.split(), tope))
+
+    def restaurar_texto(self, desde: int, hasta: int) -> list[Palabra] | None:
+        """Devuelve las palabras [desde, hasta] a lo que puso el sistema."""
+        return self._sustituir(desde, hasta, originales(self.palabras[desde:hasta + 1]))
+
+    def reponer(self, desde: int, cuantas: int, palabras: list[Palabra]) -> None:
+        """Deshace una corrección: pone `palabras` en el lugar de las `cuantas` que hay desde ahí."""
+        self._sustituir(desde, desde + cuantas - 1, palabras)
+
+    def _sustituir(self, desde: int, hasta: int, nuevas: list[Palabra]) -> list[Palabra] | None:
+        antes = self.palabras[desde:hasta + 1]
+        if nuevas == antes:
+            return None
+        # Las del sistema no se retiran nunca, así que solo se mueven las que añadió una persona.
+        retiradas = [desde + k for k, p in enumerate(antes) if p.original == ""]
+        puestas = [desde + k for k, p in enumerate(nuevas) if p.original == ""]
+        self.palabras[desde:hasta + 1] = nuevas
+        if retiradas != puestas:
+            self.movimientos.append([desde, hasta, retiradas, puestas])
+        return antes
+
+    def situar(self, desde: int, hasta: int, version: int) -> tuple[int, int] | None:
+        """Dónde están ahora las palabras que ocupaban [desde, hasta] cuando había `version` movimientos.
+
+        None si ya no queda ninguna.
+        """
+        for movimiento in self.movimientos[version:]:
+            desde, hasta = _mover(desde, False, *movimiento), _mover(hasta, True, *movimiento)
+            if hasta < desde:
+                return None
+        return desde, hasta
+
+    def correcciones(self) -> list[dict]:
+        """Cada pasaje corregido a mano, con lo que puso el sistema y lo que dice ahora."""
+        lista, indice = [], 0
+        for corregida, tramo in groupby(self.palabras, key=lambda p: p.corregida):
+            tramo = list(tramo)
+            if corregida:
+                lista.append({"desde": indice, "hasta": indice + len(tramo) - 1, "inicio": tramo[0].inicio,
+                              "sistema": " ".join(p.original for p in tramo if p.original), "ahora": texto_de(tramo)})
+            indice += len(tramo)
+        return lista
 
     def guardar(self, ruta: Path) -> None:
         datos = asdict(self)
+        for palabra in datos["palabras"]:
+            if palabra["original"] is None:
+                del palabra["original"]
         datos["formato"] = 1
         escribir_atomico(ruta, json.dumps(datos, ensure_ascii=False, indent=1))
 
@@ -112,7 +193,8 @@ class Transcripcion:
         datos = json.loads(ruta.read_text(encoding="utf-8"))
         conocidos = {f.name for f in fields(cls)}
         datos = {k: v for k, v in datos.items() if k in conocidos}
-        datos["palabras"] = [Palabra(**p) for p in datos["palabras"]]
+        de_palabra = {f.name for f in fields(Palabra)}
+        datos["palabras"] = [Palabra(**{k: v for k, v in p.items() if k in de_palabra}) for p in datos["palabras"]]
         if not datos.get("fecha"):
             # Las transcripciones de la versión 0.1 no la guardaban: el sonido se extrajo ese día.
             audio = ruta.with_name("audio.flac")
@@ -136,21 +218,118 @@ def renumerar(palabras: list[Palabra], etiquetas: list) -> None:
 
 
 def agrupar(palabras: list[Palabra]) -> list[Intervencion]:
-    """Corta el texto cada vez que cambia el hablante, y en las pausas si ya es largo."""
+    """Corta el texto cada vez que cambia el hablante, y en las pausas si ya es largo.
+
+    Las palabras quitadas al corregir no parten una intervención, pero tampoco se pierden: van con
+    la de su hablante o, si ya no le queda nada, en una propia y sin texto.
+    """
     grupos: list[Intervencion] = []
+    ultima: Palabra | None = None  # la última con texto de la intervención actual
+    quitadas: list[Palabra] = []
+
+    def repartir() -> None:
+        for p in quitadas:
+            if grupos and grupos[-1].hablante == p.hablante:
+                grupos[-1].palabras.append(p)
+            else:
+                grupos.append(Intervencion(p.hablante, [p]))
+        quitadas.clear()
+
     for palabra in palabras:
-        actual = grupos[-1] if grupos else None
-        if actual is None or actual.hablante != palabra.hablante:
-            grupos.append(Intervencion(palabra.hablante, [palabra]))
+        if not palabra.texto:
+            quitadas.append(palabra)
             continue
-        pausa = palabra.inicio - actual.fin
-        termina_frase = actual.palabras[-1].texto.endswith((".", "?", "!"))
-        parrafo_largo = pausa > PAUSA_PARRAFO and termina_frase and len(actual.texto) > LARGO_PARRAFO
-        if pausa > PAUSA_CORTE or parrafo_largo:
-            grupos.append(Intervencion(palabra.hablante, [palabra]))
+        if ultima is not None and grupos[-1].hablante == palabra.hablante:
+            pausa = palabra.inicio - ultima.fin
+            parrafo_largo = (pausa > PAUSA_PARRAFO and ultima.texto.endswith((".", "?", "!"))
+                             and len(grupos[-1].texto) > LARGO_PARRAFO)
+            if not (pausa > PAUSA_CORTE or parrafo_largo):
+                grupos[-1].palabras += [*quitadas, palabra]
+                quitadas.clear()
+                ultima = palabra
+                continue
+        repartir()
+        if grupos and grupos[-1].hablante == palabra.hablante and not grupos[-1].texto:
+            grupos[-1].palabras.append(palabra)
         else:
-            actual.palabras.append(palabra)
+            grupos.append(Intervencion(palabra.hablante, [palabra]))
+        ultima = palabra
+    repartir()
     return grupos
+
+
+# --- Corregir lo que se dijo -------------------------------------------------------------
+
+
+def originales(tramo: list[Palabra]) -> list[Palabra]:
+    """Las palabras tal como las puso el sistema, sin las que añadió una persona."""
+    return [p if p.original is None else replace(p, texto=p.original, original=None)
+            for p in tramo if p.original != ""]
+
+
+def reescribir(tramo: list[Palabra], escrito: list[str], tope: float | None = None) -> list[Palabra]:
+    """Pone en `tramo` lo que ha escrito quien revisa, sin perder los tiempos ni el original.
+
+    Se compara siempre con lo que puso el sistema, no con la corrección anterior: así corregir dos
+    veces da lo mismo que hacerlo una, y volver a escribir el original deja la frase sin correcciones.
+    `tope` es cuando empieza la palabra que sigue al tramo.
+    """
+    base = originales(tramo)
+    hablante = next((p.hablante for p in tramo if p.texto), tramo[0].hablante)
+    nuevas: list[Palabra] = []
+
+    def anadir(textos: list[str], inicio: float, fin: float) -> None:
+        paso = max(0.0, fin - inicio) / len(textos)
+        nuevas.extend(Palabra(x, round(inicio + paso * j, 3), round(inicio + paso * (j + 1), 3), hablante, None, "")
+                      for j, x in enumerate(textos))
+
+    comparar = SequenceMatcher(None, [p.texto for p in base], escrito, autojunk=False)
+    for _, a0, a1, b0, b1 in comparar.get_opcodes():
+        viejas, textos = base[a0:a1], escrito[b0:b1]
+        if not viejas:  # palabras que el sistema no oyó: van en el hueco que haya
+            if not base:
+                anadir(textos, tramo[0].inicio, tramo[-1].fin)
+                continue
+            siguiente = base[a0].inicio if a0 < len(base) else tope
+            inicio = nuevas[-1].fin if nuevas else siguiente
+            if siguiente is not None:
+                inicio = min(inicio, siguiente)
+            hueco = DURA_PALABRA * len(textos)
+            anadir(textos, inicio, inicio + (hueco if siguiente is None else min(hueco, siguiente - inicio)))
+            continue
+        # Las nuevas se reparten entre las viejas. Si faltan, alguna vieja queda sin texto; si sobran, se añaden detrás.
+        reparto: list[list[str]] = [[] for _ in viejas]
+        for j, x in enumerate(textos):
+            reparto[j * len(viejas) // len(textos)].append(x)
+        for p, suyas in zip(viejas, reparto):
+            nuevas.append(replace(p, texto=suyas[0] if suyas else "", original=p.texto))
+            if len(suyas) > 1:
+                anadir(suyas[1:], p.inicio + (p.fin - p.inicio) / len(suyas), p.fin)
+    # Lo añadido no puede empezar después de lo que le sigue: el texto se sigue con el sonido por orden.
+    for p in reversed(nuevas):
+        if p.original == "" and tope is not None and p.inicio > tope:
+            p.inicio, p.fin = tope, tope
+        tope = p.inicio if tope is None else min(tope, p.inicio)
+    return nuevas
+
+
+def _mover(posicion: int, es_final: bool, desde: int, hasta: int, retiradas: list[int], puestas: list[int]) -> int:
+    """Nueva posición del principio o del final de un pasaje tras corregir las palabras [desde, hasta]."""
+    diferencia = len(puestas) - len(retiradas)
+    if posicion < desde:
+        return posicion
+    if posicion > hasta:
+        return posicion + diferencia
+    # Un pasaje que empieza o acaba donde la frase corregida sigue haciéndolo: abarca también lo añadido.
+    if posicion == desde and not es_final:
+        return desde
+    if posicion == hasta and es_final:
+        return hasta + diferencia
+    fijas = [i for i in range(desde, hasta + diferencia + 1) if i not in puestas]
+    anteriores = sum(i not in retiradas for i in range(desde, posicion + es_final))
+    if es_final:
+        return fijas[anteriores - 1] if anteriores else desde - 1
+    return fijas[anteriores] if anteriores < len(fijas) else hasta + diferencia + 1
 
 
 def reloj(segundos: float) -> str:
@@ -279,6 +458,7 @@ def ajustar_cortes(palabras: list[Palabra]) -> int:
 
 def ajustar_turnos(palabras: list[Palabra]) -> int:
     """Aplica los dos ajustes y devuelve cuántas palabras cambian de hablante."""
+    palabras = [p for p in palabras if p.texto]  # las quitadas al corregir no cuentan
     antes = [p.hablante for p in palabras]
     ajustar_cortes(palabras)
     separar_respuestas(palabras)

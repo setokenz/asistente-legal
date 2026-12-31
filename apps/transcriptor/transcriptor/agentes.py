@@ -20,6 +20,8 @@ COMO_LEERLO = [
     "Cita siempre el minuto («inicio») y quién habla, y avisa de que hay que cotejarlo con la grabación.",
     "«dudosas» son palabras en las que el sistema no está seguro. También puede equivocarse sin "
     "dudar (por ejemplo, «aprobado» por «probado»): si algo no encaja, dilo en lugar de darlo por bueno.",
+    "«corregido_a_mano» son los pasajes que una persona ha cambiado: «ahora» es lo que dice el texto y «sistema», "
+    "lo que había puesto la máquina (vacío si no lo oyó). El resto del texto nadie lo ha corregido.",
     "Quién dice cada frase también se atribuye automáticamente y falla sobre todo en los cambios de turno.",
     "Los cambios de «cambios_ia_sin_comprobar» y las personas con «nombre_sin_comprobar» los puso otra "
     "IA y nadie los ha verificado. Las «propuestas_ia_pendientes» no se han aplicado al texto.",
@@ -27,8 +29,8 @@ COMO_LEERLO = [
 
 
 def para_agentes(t: Transcripcion, propuesta: dict | None = None) -> dict:
-    """La transcripción por intervenciones. `propuesta` es la revisión con IA guardada, si la hay."""
-    intervenciones = t.intervenciones()
+    """La transcripción por intervenciones. `propuesta` es la revisión con IA guardada y ya situada, si la hay."""
+    intervenciones = [i for i in t.intervenciones() if i.texto]
     puestos = {n["hablante"]: n["nombre"] for n in (propuesta or {}).get("nombres", [])
                if n.get("estado") == "aplicado"}
     personas = []
@@ -36,7 +38,7 @@ def para_agentes(t: Transcripcion, propuesta: dict | None = None) -> dict:
         suyas = [i for i in intervenciones if i.hablante == h]
         persona = {
             "id": f"H{h}", "nombre": t.nombre(h), "identificada": str(h) in t.nombres,
-            "intervenciones": len(suyas), "palabras": sum(len(i.palabras) for i in suyas),
+            "intervenciones": len(suyas), "palabras": sum(len(i.visibles) for i in suyas),
             "primera_vez": reloj(suyas[0].inicio),
         }
         if puestos.get(h) == t.nombres.get(str(h), ""):
@@ -45,7 +47,7 @@ def para_agentes(t: Transcripcion, propuesta: dict | None = None) -> dict:
 
     cambios = [{
         "inicio": reloj(t.palabras[c["desde"]].inicio),
-        "texto": " ".join(p.texto for p in t.palabras[c["desde"]:c["hasta"] + 1]),
+        "texto": c["texto"],
         "de": t.nombre(c["de"]), "a": _destino(t, propuesta, c), "motivo": c.get("motivo", ""),
     } for c in vigentes(t, propuesta)]
     aplicada = bool(propuesta and propuesta.get("aplicada"))
@@ -66,6 +68,8 @@ def para_agentes(t: Transcripcion, propuesta: dict | None = None) -> dict:
         "personas": personas,
         "cambios_ia_sin_comprobar": cambios if aplicada else [],
         "propuestas_ia_pendientes": [] if aplicada else cambios,
+        "corregido_a_mano": [{"inicio": reloj(x["inicio"]), "ahora": x["ahora"], "sistema": x["sistema"]}
+                             for x in t.correcciones()],
         "intervenciones": filas,
     }
 

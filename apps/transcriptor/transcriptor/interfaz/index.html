@@ -110,7 +110,7 @@
       </div>
       <ul id="hablantes-lista"></ul>
     </section>
-    <p class="pie-grupo">Para corregir, pulsa en una palabra y elige quién dice esa frase, o cambia el párrafo entero en su desplegable. Las palabras <mark>resaltadas</mark> son dudosas, pero puede haber errores sin resaltar: coteja con la grabación antes de citar.</p>
+    <p class="pie-grupo">Para corregir, pulsa en una palabra: puedes cambiar quién dice esa frase o lo que dice. Para cambiar de persona el párrafo entero, usa su desplegable. Las palabras <mark>resaltadas</mark> son dudosas, pero puede haber errores sin resaltar: coteja con la grabación antes de citar. Las <span class="corregida">subrayadas</span> las has corregido tú: deja el ratón encima para ver qué puso el sistema.</p>
 
     <div class="filtros" id="filtros">
       <div class="buscador">
@@ -185,6 +185,21 @@
 </aside>
 
 <div class="menu" id="menu" role="menu" hidden></div>
+
+<form class="menu correccion" id="correccion" role="dialog" aria-label="Corregir el texto" hidden>
+  <textarea id="correccion-texto" rows="2" maxlength="5000" aria-label="Lo que se dice en la grabación" spellcheck="true" lang="es"></textarea>
+  <div class="correccion__original" id="correccion-original">
+    <span id="correccion-sistema"></span>
+    <button type="button" class="boton-texto boton-texto--peque">Dejarlo como estaba</button>
+  </div>
+  <div class="correccion__pie">
+    <button type="button" class="boton-texto" id="correccion-oir" title="Escuchar otra vez este trozo (Ctrl + Espacio)">▶ Escuchar otra vez</button>
+    <span class="correccion__hueco"></span>
+    <button type="button" class="boton-texto" id="correccion-cancelar">Cancelar</button>
+    <button type="submit" class="boton" id="correccion-guardar">Guardar</button>
+  </div>
+  <p class="secundario">Intro guarda, Esc cancela y Ctrl + Espacio repite el sonido. Al guardar, la frase queda comprobada y pierde el amarillo, aunque no cambies nada.</p>
+</form>
 
 <dialog id="dialogo-claves">
   <form method="dialog" id="form-claves">

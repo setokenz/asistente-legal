@@ -436,12 +436,12 @@ function aplicarFiltros() {
   if (terminos.length) {
     v.intervenciones.forEach((it, k) => {
       if (estado.filtro.size && !estado.filtro.has(it.h)) return;
-      const palabras = it.palabras.map((p) => normalizar(p[0]));
+      const palabras = it.palabras.map((p, j) => [normalizar(p[0]), it.desde + j]).filter(([t]) => t);
       for (let j = 0; j + terminos.length <= palabras.length; j++) {
         const encaja = terminos.every((t, x) =>
-          x === terminos.length - 1 ? palabras[j + x].startsWith(t) : palabras[j + x] === t);
+          x === terminos.length - 1 ? palabras[j + x][0].startsWith(t) : palabras[j + x][0] === t);
         if (encaja) {
-          estado.coincidencias.push([it.desde + j, it.desde + j + terminos.length - 1]);
+          estado.coincidencias.push([palabras[j][1], palabras[j + terminos.length - 1][1]]);
           porTurno.set(k, true);
         }
       }
@@ -508,25 +508,52 @@ function pintarHablantes() {
     </li>`).join("");
 }
 
+const corregida = (p) => p.length > 3;           // la cuarta casilla es lo que había puesto el sistema
+const original = (p) => (corregida(p) ? p[3] : p[0]);
+const unirPalabras = (lista) => lista.filter(Boolean).join(" ");
+
+// Las palabras de una intervención, con cada pasaje corregido marcado y lo que puso el sistema en su aviso.
+function pintarPalabras(it) {
+  const trozos = [];
+  for (let j = 0; j < it.palabras.length; j++) {
+    if (!corregida(it.palabras[j])) {
+      const [texto, dudosa] = it.palabras[j];
+      if (texto) trozos.push(`<span data-i="${it.desde + j}"${dudosa ? ' class="duda"' : ""}>${escapar(texto)}</span>`);
+      continue;
+    }
+    const inicio = j;
+    while (j + 1 < it.palabras.length && corregida(it.palabras[j + 1])) j++;
+    const pasaje = it.palabras.slice(inicio, j + 1);
+    const antes = unirPalabras(pasaje.map((p) => p[3]));
+    if (!unirPalabras(pasaje.map((p) => p[0]))) {
+      trozos.push(`<span data-i="${it.desde + inicio}" class="quitada" title="Quitado: «${escapar(antes)}»"></span>`);
+      continue;
+    }
+    const aviso = antes ? `El sistema puso: «${escapar(antes)}»` : "Añadido a mano: el sistema no lo oyó";
+    pasaje.forEach(([texto], x) => {
+      if (texto) trozos.push(`<span data-i="${it.desde + inicio + x}" class="corregida" title="${aviso}">${escapar(texto)}</span>`);
+    });
+  }
+  return trozos.join(" ");
+}
+
 function pintarTexto() {
   const v = estado.vista;
   $("#titulo").textContent = v.origen;
-  $("#ficha").textContent = `${reloj(v.duracion)} · ${v.hablantes.length} hablantes · ${v.modelo}`;
+  const corregidos = v.correcciones ? ` · ${v.correcciones} ${v.correcciones === 1 ? "pasaje corregido" : "pasajes corregidos"}` : "";
+  $("#ficha").textContent = `${reloj(v.duracion)} · ${v.hablantes.length} hablantes · ${v.modelo}${corregidos}`;
   $("#deshacer").disabled = !v.deshacer;
   estado.inicios = [];
   estado.iniciosTurno = v.intervenciones.map((it) => it.inicio);
   $("#texto").innerHTML = v.intervenciones.map((it, k) => {
-    const palabras = it.palabras.map(([texto, dudosa, inicio], j) => {
-      estado.inicios[it.desde + j] = inicio;
-      return `<span data-i="${it.desde + j}"${dudosa ? ' class="duda"' : ""}>${escapar(texto)}</span>`;
-    }).join(" ");
+    it.palabras.forEach((p, j) => { estado.inicios[it.desde + j] = p[2]; });
     return `<article class="turno" data-k="${k}" style="--color:${color(it.h)}">
       <div class="turno__cabecera">
         <button type="button" class="hora" data-desde="${it.inicio}" title="Escuchar desde aquí">▶ ${reloj(it.inicio)}</button>
         <span class="punto" aria-hidden="true"></span>
         <select data-k="${k}" aria-label="Quién habla">${opcionesHablante(it.h)}</select>
       </div>
-      <p class="turno__texto">${palabras}</p>
+      <p class="turno__texto">${pintarPalabras(it)}</p>
     </article>`;
   }).join("");
   estado.palabraActual = null;
@@ -534,6 +561,7 @@ function pintarTexto() {
   pintarChips();
   aplicarFiltros();
   marcarPropuestas();
+  marcarCorreccion();
   sincronizar();
 }
 
@@ -541,6 +569,8 @@ function pintarTexto() {
 let colaEdiciones = Promise.resolve();
 function editar(orden) {
   const id = estado.vista.id;
+  // Las posiciones son las de la pantalla de ahora: con su versión, el programa sabe a qué palabras se refieren.
+  orden = { version: estado.vista.version, ...orden };
   const turno = colaEdiciones.then(() => enviarEdicion(id, orden));
   colaEdiciones = turno;
   return turno;
@@ -550,6 +580,8 @@ async function enviarEdicion(id, orden) {
   try {
     const nueva = await api("transcripcion/" + encodeURIComponent(id), { metodo: "POST", datos: orden });
     if (!sigueAbierta(id)) return true; // guardada, pero ya estás en otra pantalla
+    if (nueva.version !== estado.vista.version && estado.propuesta) await recolocarPropuesta(id);
+    if (!sigueAbierta(id)) return true;
     const desplazamiento = window.scrollY;
     const antes = estado.vista.hablantes.map((h) => h.n).join();
     estado.vista = nueva;
@@ -558,7 +590,7 @@ async function enviarEdicion(id, orden) {
     if (orden.op === "nombre" && mismos) pintarTexto(); else pintarEditor();
     marcarPendiente();
     if (!panel.hidden && orden.op !== "revision" && !estado.revisando.has(id)) pintarPanel();
-    if (consultas) pedirPreguntas().then(pintarPreguntas, () => {});
+    if (consultas || !preguntas.hidden) pedirPreguntas().then(pintarPreguntas, () => {});
     window.scrollTo(0, desplazamiento);
     return true;
   } catch (error) {
@@ -629,7 +661,8 @@ $("#abrir").addEventListener("click", async () => {
 
 const audio = $("#audio");
 
-function escuchar(segundo) {
+function escuchar(segundo, hasta = null) {
+  finDeEscucha = hasta;
   audio.currentTime = Math.max(0, segundo - 0.3);
   audio.play().catch(() => avisar("No se puede reproducir el sonido en este navegador.", true));
 }
@@ -643,7 +676,19 @@ function buscar(lista, t) {
   return hallado;
 }
 
+// Una palabra que has quitado no está en la pantalla: vale la anterior.
+function spanDe(i) {
+  for (let n = i; n >= 0 && n > i - 40; n--) {
+    const span = document.querySelector(`span[data-i="${n}"]`);
+    if (span) return span;
+  }
+  return null;
+}
+
+let finDeEscucha = null; // al corregir una frase se oye solo ese trozo
+let enCorreccion = null; // la frase que se está corrigiendo: {desde, hasta, version, antes, inicio, fin}
 function sincronizar() {
+  if (finDeEscucha !== null && audio.currentTime >= finDeEscucha) { finDeEscucha = null; audio.pause(); }
   const v = estado.vista;
   if (!v) return;
   const t = audio.currentTime || 0;
@@ -651,12 +696,12 @@ function sincronizar() {
   if (document.activeElement !== $("#barra")) $("#barra").value = t;
 
   const i = audio.paused && t === 0 ? -1 : buscar(estado.inicios, t + 0.05);
-  const span = i >= 0 ? document.querySelector(`span[data-i="${i}"]`) : null;
+  const span = i >= 0 ? spanDe(i) : null;
   if (span !== estado.palabraActual) {
     estado.palabraActual?.classList.remove("actual");
     span?.classList.add("actual");
     estado.palabraActual = span;
-    if (span && !audio.paused && $("#seguir").checked) mantenerVisible(span);
+    if (span && !audio.paused && $("#seguir").checked && !enCorreccion) mantenerVisible(span);
   }
   const k = audio.paused && t === 0 ? -1 : buscar(estado.iniciosTurno, t);
   if (k !== estado.turnoActual) {
@@ -693,12 +738,12 @@ audio.addEventListener("loadedmetadata", () => {
   $("#duracion").textContent = reloj(audio.duration);
 });
 
-const alternar = () => (audio.paused ? audio.play().catch(() => {}) : audio.pause());
-const saltar = (s) => { audio.currentTime = Math.min(Math.max(0, audio.currentTime + s), audio.duration || 0); };
+const alternar = () => { finDeEscucha = null; return (audio.paused ? audio.play().catch(() => {}) : audio.pause()); };
+const saltar = (s) => { finDeEscucha = null; audio.currentTime = Math.min(Math.max(0, audio.currentTime + s), audio.duration || 0); };
 $("#play").addEventListener("click", alternar);
 $("#atras").addEventListener("click", () => saltar(-5));
 $("#adelante").addEventListener("click", () => saltar(5));
-$("#barra").addEventListener("input", (e) => { audio.currentTime = Number(e.target.value); });
+$("#barra").addEventListener("input", (e) => { finDeEscucha = null; audio.currentTime = Number(e.target.value); });
 $("#velocidades").addEventListener("click", (e) => {
   const boton = e.target.closest("[data-v]");
   if (!boton) return;
@@ -731,12 +776,22 @@ let alcance = "frase";
 
 function tramoDe(it, i, tipo) {
   const primero = it.desde, ultimo = it.desde + it.palabras.length - 1;
-  const texto = (n) => it.palabras[n - it.desde][0];
   if (tipo === "desde") return [i, ultimo];
   if (tipo === "hasta") return [primero, i];
+  const texto = (n) => it.palabras[n - it.desde][0];
+  // ¿Acaba una frase en la palabra n? Las que has quitado se quedan con la frase de la que eran.
+  const acaba = (n) => {
+    let ultima = n, siguiente = n + 1;
+    while (ultima >= primero && !texto(ultima)) ultima--;
+    while (siguiente <= ultimo && !texto(siguiente)) siguiente++;
+    if (ultima < primero) return false;
+    if (!cierraFrase(texto(ultima)) && !(siguiente <= ultimo && abreFrase(texto(siguiente)))) return false;
+    for (let m = ultima; m < siguiente - 1; m++) if (cierraFrase(original(it.palabras[m - it.desde]))) return m === n;
+    return n === siguiente - 1;
+  };
   let a = i, b = i;
-  while (a > primero && !cierraFrase(texto(a - 1)) && !abreFrase(texto(a))) a--;
-  while (b < ultimo && !cierraFrase(texto(b)) && !abreFrase(texto(b + 1))) b++;
+  while (a > primero && !acaba(a - 1)) a--;
+  while (b < ultimo && !acaba(b)) b++;
   return [a, b];
 }
 
@@ -746,23 +801,24 @@ function pintarMenu() {
   const [a, b] = tramoDe(it, i, alcance);
   menu.dataset.desde = a;
   menu.dataset.hasta = b;
-  const fragmento = it.palabras.slice(a - it.desde, b - it.desde + 1).map((p) => p[0]).join(" ");
+  const fragmento = unirPalabras(it.palabras.slice(a - it.desde, b - it.desde + 1).map((p) => p[0]));
   const corto = fragmento.length > 90 ? fragmento.slice(0, 40) + " … " + fragmento.slice(-40) : fragmento;
   const palabra = it.palabras[i - it.desde][0];
   const otros = estado.vista.hablantes.filter((h) => h.n !== it.h);
   const opcion = (valor, texto) =>
     `<button type="button" data-alcance="${valor}" aria-pressed="${alcance === valor}">${texto}</button>`;
   menu.innerHTML = `
-    <button type="button" data-oir="${it.palabras[i - it.desde][2]}">▶  Escuchar desde «${escapar(palabra)}»</button>
+    <button type="button" data-oir="${it.palabras[i - it.desde][2]}">▶  Escuchar desde ${palabra ? `«${escapar(palabra)}»` : "aquí"}</button>
     <hr>
     <div class="segmentado" role="group" aria-label="Qué cambiar">
       ${opcion("frase", "Esta frase")}${opcion("desde", "Desde aquí")}${opcion("hasta", "Hasta aquí")}
     </div>
-    <p class="fragmento">«${escapar(corto)}»</p>
-    <p>lo dice:</p>
+    <p class="fragmento">${corto ? `«${escapar(corto)}»` : "Has quitado esta frase."}</p>
+    <button type="button" data-corregir>✎  Corregir el texto…</button>
+    ${corto ? `<p>lo dice:</p>
     ${otros.map((h) => `<button type="button" data-asignar="${h.n}">
         <span class="punto" style="--color:${color(h.n)}"></span>${escapar(h.nombre)}</button>`).join("")}
-    <button type="button" data-asignar="nuevo"><span class="punto" style="--color:#AEAEB2"></span>Otra persona</button>`;
+    <button type="button" data-asignar="nuevo"><span class="punto" style="--color:#AEAEB2"></span>Otra persona</button>` : ""}`;
 }
 
 $("#texto").addEventListener("click", (e) => {
@@ -794,6 +850,7 @@ menu.addEventListener("click", (e) => {
   const oir = e.target.closest("[data-oir]");
   const asignar = e.target.closest("[data-asignar]");
   if (oir) escuchar(Number(oir.dataset.oir));
+  if (e.target.closest("[data-corregir]")) abrirCorreccion();
   if (asignar) {
     const valor = asignar.dataset.asignar;
     editar({ op: "asignar", desde: Number(menu.dataset.desde), hasta: Number(menu.dataset.hasta),
@@ -803,6 +860,102 @@ menu.addEventListener("click", (e) => {
   e.stopPropagation();
 });
 document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
+
+// --- Corregir lo que se dijo: escuchas el trozo, escribes y se guarda sin perder lo que puso el sistema ---
+
+const correccion = $("#correccion");
+const cajaCorreccion = $("#correccion-texto");
+
+function abrirCorreccion() {
+  const v = estado.vista;
+  const it = v.intervenciones[Number(menu.dataset.k)];
+  const desde = Number(menu.dataset.desde), hasta = Number(menu.dataset.hasta);
+  const palabras = it.palabras.slice(desde - it.desde, hasta - it.desde + 1);
+  const antes = unirPalabras(palabras.map((p) => p[0]));
+  const sistema = unirPalabras(palabras.map(original));
+  // Se oye hasta que empieza la palabra siguiente, sin alargarse si después hay un silencio.
+  const fin = Math.min(estado.inicios[hasta + 1] ?? v.duracion, palabras.at(-1)[2] + 3);
+  enCorreccion = { desde, hasta, version: v.version, antes, inicio: Math.max(0, palabras[0][2] - 0.3), fin: fin + 0.2 };
+  cajaCorreccion.value = antes;
+  $("#correccion-original").hidden = !palabras.some(corregida);
+  $("#correccion-sistema").textContent = sistema ? `El sistema puso: «${sistema}»` : "El sistema no oyó nada aquí.";
+  $("#correccion-oir").hidden = !v.audio;
+  const caja = menu.getBoundingClientRect();
+  menu.hidden = true;
+  correccion.hidden = false;
+  ajustarAltura();
+  // Siempre debajo de la frase, y la página se mueve lo justo para que se vea todo por encima del reproductor.
+  const frase = spanDe(hasta)?.getBoundingClientRect() || caja;
+  const tope = document.documentElement.clientWidth - correccion.offsetWidth - 8;
+  correccion.style.left = window.scrollX + Math.max(8, Math.min(caja.left, tope)) + "px";
+  correccion.style.top = window.scrollY + frase.bottom + 8 + "px";
+  marcarCorreccion();
+  cajaCorreccion.focus({ preventScroll: true });
+  cajaCorreccion.setSelectionRange(antes.length, antes.length);
+  const suelo = $("#reproductor").hidden ? window.innerHeight : $("#reproductor").getBoundingClientRect().top;
+  window.scrollBy(0, Math.max(0, correccion.getBoundingClientRect().bottom + 12 - suelo));
+  if (v.audio) oirCorreccion();
+}
+
+const oirCorreccion = () => { if (enCorreccion && estado.vista.audio) escuchar(enCorreccion.inicio, enCorreccion.fin); };
+const correccionSinGuardar = () => enCorreccion !== null && cajaCorreccion.value.trim() !== enCorreccion.antes;
+
+function ajustarAltura() {
+  cajaCorreccion.style.height = "auto";
+  cajaCorreccion.style.height = Math.min(cajaCorreccion.scrollHeight + 2, 220) + "px";
+}
+
+// La frase que se corrige queda señalada en el texto mientras se escribe.
+function marcarCorreccion() {
+  document.querySelectorAll(".corrigiendo").forEach((s) => s.classList.remove("corrigiendo"));
+  if (!enCorreccion || estado.vista?.version !== enCorreccion.version) return;
+  for (let i = enCorreccion.desde; i <= enCorreccion.hasta; i++) {
+    document.querySelector(`span[data-i="${i}"]`)?.classList.add("corrigiendo");
+  }
+}
+
+function cerrarCorreccion() {
+  if (!enCorreccion) return;
+  if (finDeEscucha !== null) { finDeEscucha = null; audio.pause(); }
+  enCorreccion = null;
+  correccion.hidden = true;
+  marcarCorreccion();
+}
+
+async function guardarCorreccion(datos) {
+  const c = enCorreccion;
+  if (!c || $("#correccion-guardar").disabled) return;
+  $("#correccion-guardar").disabled = true;
+  const hecho = await editar({ op: "texto", desde: c.desde, hasta: c.hasta, version: c.version, antes: c.antes, ...datos });
+  $("#correccion-guardar").disabled = false;
+  if (hecho && enCorreccion === c) cerrarCorreccion();
+}
+
+$("#correccion").addEventListener("submit", (e) => {
+  e.preventDefault();
+  guardarCorreccion({ texto: cajaCorreccion.value });
+});
+$("#correccion-original button").addEventListener("click", () => guardarCorreccion({ restaurar: true }));
+$("#correccion-cancelar").addEventListener("click", cerrarCorreccion);
+$("#correccion-oir").addEventListener("click", () => { oirCorreccion(); cajaCorreccion.focus({ preventScroll: true }); });
+cajaCorreccion.addEventListener("input", ajustarAltura);
+cajaCorreccion.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  if (e.key === "Enter") { e.preventDefault(); correccion.requestSubmit(); }
+  if (e.key === " " && e.ctrlKey) { e.preventDefault(); oirCorreccion(); }
+});
+correccion.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); cerrarCorreccion(); } });
+
+// Un clic fuera no se lleva por delante lo que estás escribiendo. El reproductor se puede usar.
+document.addEventListener("click", (e) => {
+  if (!enCorreccion || correccion.contains(e.target) || $("#reproductor").contains(e.target)) return;
+  if (!correccionSinGuardar()) { cerrarCorreccion(); return; }
+  e.preventDefault();
+  e.stopPropagation();
+  cajaCorreccion.focus();
+  avisar("Guarda o cancela la corrección antes de seguir.");
+}, true);
+window.addEventListener("beforeunload", (e) => { if (correccionSinGuardar()) e.preventDefault(); });
 
 // --- Revisión con IA -------------------------------------------------------------------------
 
@@ -822,12 +975,13 @@ function recordarMarca(casilla) {
 // Propuestas que siguen teniendo sentido: si ya has cambiado esa frase, manda tu corrección.
 // Si la revisión se aplicó sola, son los cambios que siguen puestos y falta comprobar.
 function cambiosVigentes() {
-  if (!estado.propuesta) return [];
+  // Señalan las palabras por su posición: si no casan con el texto en pantalla, mejor ninguna que otra.
+  if (!estado.propuesta || estado.propuesta.movimientos !== estado.vista.version) return [];
   const lado = estado.propuesta.aplicada ? "a" : "de";
   const de = [];
-  for (const it of estado.vista.intervenciones) for (let j = 0; j < it.palabras.length; j++) de.push(it.h);
+  for (const it of estado.vista.intervenciones) for (const p of it.palabras) de.push(p[0] ? it.h : null);
   return estado.propuesta.cambios.filter((c) => {
-    for (let i = c.desde; i <= c.hasta; i++) if (de[i] !== c[lado]) return false;
+    for (let i = c.desde; i <= c.hasta; i++) if (de[i] !== null && de[i] !== c[lado]) return false;
     return true;
   });
 }
@@ -846,6 +1000,19 @@ function marcarPendiente() {
   const hay = hayPendientes();
   $("#revisar").classList.toggle("pendiente", hay);
   $("#revisar").title = !hay ? "" : estado.propuesta.aplicada ? "Hay cambios de la IA sin comprobar" : "Hay propuestas de la IA sin revisar";
+}
+
+// Al corregir el texto cambian de sitio las frases propuestas. Lo que hubieras marcado se conserva.
+async function recolocarPropuesta(id) {
+  const vieja = estado.propuesta;
+  try {
+    const nueva = await api("revision/" + encodeURIComponent(id));
+    if (!sigueAbierta(id) || estado.propuesta !== vieja) return;
+    if (marcas.has(vieja)) marcas.set(nueva, marcas.get(vieja));
+    estado.propuesta = nueva;
+  } catch (_) {
+    estado.propuesta = null; // sin saber dónde están, mejor no señalar ninguna
+  }
 }
 
 async function cargarPropuesta() {
@@ -905,6 +1072,7 @@ async function pedirRevision() {
   try {
     await colaEdiciones;
     const nueva = await api("transcripcion/" + encodeURIComponent(id));
+    if (propuesta.movimientos !== nueva.version) propuesta = await api("revision/" + encodeURIComponent(id));
     if (!sigueAbierta(id)) return;
     const desplazamiento = window.scrollY;
     estado.vista = nueva;
@@ -958,7 +1126,7 @@ function pintarPanel() {
       <span class="propuesta-fila__meta">${escapar(n.motivo)} ${nota}</span>
     </div>`;
   }).join("");
-  const cambios = vigentes.map((c) => `
+  const cambios = vigentes.map((c) => ({ ...c, texto: unirPalabras(partesDeCita([c.desde, c.hasta]).map((x) => x.texto)) })).map((c) => `
     <div class="propuesta-fila" data-ir="${c.desde}">
       ${p.aplicada ? `<span class="marca-ok" aria-hidden="true">✓</span>`
         : `<input type="checkbox" data-cambio="${c.id}" ${marcado("cambio", c.id, true) ? "checked" : ""} aria-label="Aplicar este cambio">`}
@@ -1097,8 +1265,8 @@ function partesDeCita([desde, hasta]) {
   for (const it of estado.vista.intervenciones) {
     const a = Math.max(desde, it.desde), b = Math.min(hasta, it.desde + it.palabras.length - 1);
     if (a > b) continue;
-    partes.push({ h: it.h, desde: a, hasta: b, inicio: it.palabras[a - it.desde][2],
-                  texto: it.palabras.slice(a - it.desde, b - it.desde + 1).map((p) => p[0]).join(" ") });
+    const texto = unirPalabras(it.palabras.slice(a - it.desde, b - it.desde + 1).map((p) => p[0]));
+    if (texto) partes.push({ h: it.h, desde: a, hasta: b, inicio: it.palabras[a - it.desde][2], texto });
   }
   return partes;
 }
@@ -1130,7 +1298,7 @@ function pintarRespuesta(r) {
   const notas = [];
   if (!r.filas.some((f) => f.citas.length)) notas.push("Esta respuesta no lleva ninguna cita: no la des por comprobada.");
   if (r.cortada) notas.push("La respuesta está incompleta.");
-  if (r.desfasada) notas.push("Es anterior a tus últimas correcciones de quién habla. Vuelve a preguntarlo si afectan.");
+  if (r.desfasada) notas.push("Es anterior a tus últimas correcciones. Vuelve a preguntarlo si afectan.");
   return `<article class="respuesta" data-respuesta="${r.id}">
     <h3>${escapar(r.titulo)}</h3>
     ${pintarFilas(r.filas)}
@@ -1168,12 +1336,28 @@ function pintarPreguntas() {
   pintarConsulta();
 }
 
+// Las citas señalan las palabras por su posición, así que solo valen para la versión del texto con que llegan.
+const citasAlDia = () => consultas?.version === estado.vista?.version;
+
 async function pedirPreguntas(datos) {
   const id = estado.vista.id;
-  const nuevas = await api("preguntas/" + encodeURIComponent(id), datos ? { metodo: "POST", datos } : {});
+  const ruta = "preguntas/" + encodeURIComponent(id);
+  let nuevas = await api(ruta, datos ? { metodo: "POST", datos } : {});
+  if (sigueAbierta(id) && nuevas.version !== estado.vista.version) await colaEdiciones; // se está guardando una corrección
   if (!sigueAbierta(id)) return null;
-  // Mientras contesta solo llega cómo va: lo anterior ya está en pantalla.
-  consultas = nuevas.pendiente ? { respuestas: consultas?.respuestas || [], ...nuevas } : nuevas;
+  // Mientras contesta solo llega cómo va. Lo anterior ya está en pantalla, si el texto es el mismo.
+  if (nuevas.version === estado.vista.version && consultas?.version === nuevas.version) {
+    nuevas = { respuestas: consultas.respuestas, ...nuevas };
+  } else if (!nuevas.respuestas || nuevas.version !== estado.vista.version) {
+    nuevas = await api(ruta + "?todas=1");
+    if (!sigueAbierta(id)) return null;
+  }
+  if (nuevas.version !== estado.vista.version) { // corregida desde otra ventana
+    estado.vista = await api("transcripcion/" + encodeURIComponent(id));
+    if (!sigueAbierta(id)) return null;
+    pintarEditor();
+  }
+  consultas = nuevas;
   vigilarPreguntas();
   return consultas;
 }
@@ -1308,6 +1492,7 @@ function textoDeRespuesta(r) {
 
 preguntas.addEventListener("click", async (e) => {
   const cita = e.target.closest("[data-cita]");
+  if (cita && !citasAlDia()) return;
   if (cita) { verCita(...cita.dataset.cita.split("-").map(Number)); return; }
   const accion = e.target.closest("[data-accion]")?.dataset.accion;
   if (!accion) return;
@@ -1317,6 +1502,7 @@ preguntas.addEventListener("click", async (e) => {
     if (accion === "parar") { await pedirPreguntas({ op: "parar" }); pintarPreguntas(); mostrarUltima(); }
     if (accion === "borrar") { await pedirPreguntas({ op: "borrar", id: numero }); pintarPreguntas(); }
     if (accion === "repetir") await preguntar(consultas.fallo.orden);
+    if (accion === "copiar" && !citasAlDia()) await pedirPreguntas();
     if (accion === "copiar") {
       await navigator.clipboard.writeText(textoDeRespuesta(consultas.respuestas.find((r) => r.id === numero)));
       avisar("Respuesta copiada, con sus citas.");

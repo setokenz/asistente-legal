@@ -86,9 +86,10 @@ def _ejecutar(entrada: Path, opciones) -> int:
     dudosas = sum(p.dudosa for p in transcripcion.palabras)
     print(f"\nHablantes detectados: {len(transcripcion.hablantes())}")
     for hablante in transcripcion.hablantes():
-        primera = next(i for i in intervenciones if i.hablante == hablante)
+        primera = next(i for i in intervenciones if i.hablante == hablante and i.texto)
         print(f"  {hablante} = {transcripcion.nombre(hablante)}: «{primera.texto[:70]}…»")
-    print(f"Palabras dudosas (resaltadas en el Word): {dudosas} de {len(transcripcion.palabras)}")
+    total = sum(bool(p.texto) for p in transcripcion.palabras)
+    print(f"Palabras dudosas (resaltadas en el Word): {dudosas} de {total}")
     print("\nArchivos creados:")
     for ruta in rutas:
         print(f"  {ruta}")

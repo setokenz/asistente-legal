@@ -15,7 +15,7 @@ import json
 from contextlib import contextmanager
 from typing import Callable
 
-from .modelo import Palabra, Transcripcion, abre_frase, cierra_frase, reloj
+from .modelo import Palabra, Transcripcion, abre_frase, cierra_frase, reloj, texto_de
 
 MODELO = "claude-opus-5-5"
 NOMBRE_CLAVE_IA = "ANTHROPIC_API_KEY"
@@ -83,6 +83,8 @@ class ErrorRevision(Exception):
 def fragmentos(palabras: list[Palabra]) -> list[dict]:
     """Divide la transcripción en frases, cortando también donde cambia el hablante."""
     trozos: list[dict] = []
+    posiciones = [i for i, p in enumerate(palabras) if p.texto]  # sin las quitadas al corregir
+    palabras = [palabras[i] for i in posiciones]
     inicio = 0
     for i in range(1, len(palabras) + 1):
         corte = (
@@ -94,11 +96,11 @@ def fragmentos(palabras: list[Palabra]) -> list[dict]:
         if corte:
             trozos.append({
                 "id": len(trozos) + 1,
-                "desde": inicio,
-                "hasta": i - 1,
+                "desde": posiciones[inicio],
+                "hasta": posiciones[i - 1],
                 "hablante": palabras[inicio].hablante,
                 "inicio": palabras[inicio].inicio,
-                "texto": " ".join(p.texto for p in palabras[inicio:i]),
+                "texto": texto_de(palabras[inicio:i]),
             })
             inicio = i
     return trozos
@@ -216,7 +218,21 @@ def validar(datos: dict, trozos: list[dict], t: Transcripcion) -> dict:
         numero, nombre = h.get("hablante"), str(h.get("nombre", "")).strip()[:80]
         if numero in usados and nombre and nombre != t.nombres.get(str(numero)):
             nombres.append({"hablante": numero, "nombre": nombre, "motivo": str(h.get("motivo", ""))[:300]})
-    return {"modelo": MODELO, "cambios": cambios, "nombres": nombres, "existentes": sorted(existentes)}
+    return {"modelo": MODELO, "cambios": cambios, "nombres": nombres, "existentes": sorted(existentes),
+            "movimientos": len(t.movimientos)}
+
+
+def situar(t: Transcripcion, propuesta: dict | None) -> dict | None:
+    """La propuesta con cada frase donde está y como dice ahora, por si se ha corregido el texto desde entonces."""
+    if not propuesta:
+        return propuesta
+    cambios = []
+    for c in propuesta.get("cambios", []):
+        tramo = t.situar(c["desde"], c["hasta"], propuesta.get("movimientos", 0))
+        texto = texto_de(t.palabras[tramo[0]:tramo[1] + 1]) if tramo else ""
+        if texto:  # si quien revisa ha quitado la frase, no queda nada que proponer
+            cambios.append({**c, "desde": tramo[0], "hasta": tramo[1], "texto": texto})
+    return {**propuesta, "cambios": cambios, "movimientos": len(t.movimientos)}
 
 
 def poner_nombres(t: Transcripcion, propuesta: dict) -> int:
@@ -242,7 +258,7 @@ def poner_nombres(t: Transcripcion, propuesta: dict) -> int:
 
 
 def vigentes(t: Transcripcion, propuesta: dict | None) -> list[dict]:
-    """Cambios que quedan por comprobar: los que quien revisa no ha tocado por su cuenta.
+    """Cambios que quedan por comprobar: los que quien revisa no ha tocado por su cuenta. La propuesta, ya situada.
 
     Si la revisión ya se aplicó sola, son las frases que siguen donde las puso la IA; si está
     pendiente, las que siguen donde estaban cuando hizo la propuesta.
@@ -251,11 +267,11 @@ def vigentes(t: Transcripcion, propuesta: dict | None) -> list[dict]:
         return []
     lado = "a" if propuesta.get("aplicada") else "de"
     return [c for c in propuesta.get("cambios", [])
-            if all(p.hablante == c[lado] for p in t.palabras[c["desde"]:c["hasta"] + 1])]
+            if all(p.hablante == c[lado] for p in t.palabras[c["desde"]:c["hasta"] + 1] if p.texto)]
 
 
 def aplicar(t: Transcripcion, propuesta: dict, cambios: list[int], nombres: list[int]) -> dict:
-    """Aplica las propuestas elegidas y devuelve lo que se ha cambiado, con los números definitivos.
+    """Aplica las propuestas elegidas (ya situadas) y devuelve lo que se ha cambiado, con los números definitivos.
 
     Una frase que quien revisa ya ha cambiado desde la propuesta se deja como está: su
     corrección manda. Las personas nuevas reciben un número libre y el nombre propuesto en
@@ -269,7 +285,7 @@ def aplicar(t: Transcripcion, propuesta: dict, cambios: list[int], nombres: list
     hechos = []
     for c in propuesta.get("cambios", []):
         tramo = t.palabras[c["desde"]:c["hasta"] + 1]
-        if c["id"] not in elegidos or any(p.hablante != c["de"] for p in tramo):
+        if c["id"] not in elegidos or any(p.hablante != c["de"] for p in tramo if p.texto):
             continue
         destino = c["a"]
         if destino not in existentes:
@@ -287,4 +303,4 @@ def aplicar(t: Transcripcion, propuesta: dict, cambios: list[int], nombres: list
         elif n["hablante"] in nombres and n["hablante"] in existentes:
             t.nombres[str(n["hablante"])] = n["nombre"]
     return {"modelo": propuesta.get("modelo", ""), "aplicada": True, "cambios": hechos, "nombres": puestos,
-            "existentes": t.hablantes()}
+            "existentes": t.hablantes(), "movimientos": len(t.movimientos)}

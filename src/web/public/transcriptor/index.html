@@ -29,9 +29,9 @@
       <div class="portada__texto">
         <p class="migas"><a href="../">Aplicaciones</a> / Transcriptor</p>
         <h1>Del vídeo del juicio a un Word con quién dice qué</h1>
-        <p class="entradilla">El <strong>Transcriptor</strong> convierte la grabación de una vista en un documento con cada intervención, quién la hace y en qué minuto. Después la revisas con el audio delante y corriges con un clic lo que el sistema haya atribuido a quien no es.</p>
+        <p class="entradilla">El <strong>Transcriptor</strong> convierte la grabación de una vista en un documento con cada intervención, quién la hace y en qué minuto. Después la revisas con el audio delante y corriges con un clic lo que el sistema haya atribuido a quien no es o haya oído mal.</p>
         <div class="acciones">
-          <a class="boton" href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.4.0/Transcriptor.zip">Descargar el Transcriptor</a>
+          <a class="boton" href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.5.0/Transcriptor.zip">Descargar el Transcriptor</a>
           <a class="enlace-secundario" href="#como-funciona">Ver cómo funciona</a>
         </div>
         <p class="detalle-descarga">Versión 0.4 preliminar · Windows 10 u 11 (también macOS y Linux) · Gratuito y de código abierto</p>
@@ -78,11 +78,19 @@
         </li>
         <li>
           <div>
-            <h3>Corrige con un clic</h3>
+            <h3>Corrige quién habla</h3>
             <p>Si una frase está atribuida a quien no es, pulsa en ella y elige quién la dice: solo esa frase, desde esa palabra o hasta esa palabra. El menú te enseña exactamente el fragmento que vas a cambiar.</p>
             <p>Puedes deshacer cualquier cambio.</p>
           </div>
-          <img src="img/corregir.webp" width="1500" height="840" loading="lazy" alt="Menú de corrección abierto sobre la frase «Protesto, señoría…», con las opciones Esta frase, Desde aquí y Hasta aquí y la lista de hablantes.">
+          <img src="img/corregir.webp" width="1500" height="840" loading="lazy" alt="Menú de corrección abierto sobre la frase «Protesto, señoría…», con las opciones Esta frase, Desde aquí y Hasta aquí, el botón Corregir el texto y la lista de hablantes.">
+        </li>
+        <li>
+          <div>
+            <h3>Corrige lo que se dijo</h3>
+            <p>Si el sistema ha oído mal, pulsa en la frase y elige <strong>Corregir el texto</strong>. Suena solo ese trozo, lo escribes como es y lo guardas. También puedes añadir una respuesta que no recogió o quitar una frase que nadie dijo.</p>
+            <p>Lo que puso el sistema se conserva: queda a la vista al dejar el ratón encima y puedes recuperarlo cuando quieras. El Word advierte de cuántos pasajes has corregido.</p>
+          </div>
+          <img src="img/corregir-texto.webp" width="1500" height="984" loading="lazy" alt="Cuadro para corregir la frase «Protesto, señoría…»: la palabra «probado» corregida, debajo lo que puso el sistema («aprobado») y los botones Escuchar otra vez, Cancelar y Guardar.">
         </li>
         <li>
           <div>
@@ -173,7 +181,7 @@
       <h2>Descarga e instalación</h2>
       <ol class="lista">
         <li>Instala <a href="https://www.python.org/downloads/">Python</a> marcando la casilla «Add python.exe to PATH».</li>
-        <li><a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.4.0/Transcriptor.zip">Descarga el ZIP</a> y descomprímelo en cualquier carpeta.</li>
+        <li><a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.5.0/Transcriptor.zip">Descarga el ZIP</a> y descomprímelo en cualquier carpeta.</li>
         <li>Haz doble clic en <strong>Abrir Transcriptor.cmd</strong>. La primera vez instala lo que necesita; después se abre en tu navegador. Deja abierta la ventana negra mientras lo uses.</li>
         <li>Pulsa <strong>Claves</strong> y pega tu clave de Deepgram. Si quieres usar la revisión con IA o hacer preguntas, añade también una clave de la API de Anthropic. Se guardan solo en tu ordenador.</li>
       </ol>

@@ -265,6 +265,40 @@ class PruebasServicio(unittest.TestCase):
         self.assertTrue(r["desfasada"])
         self.assertIn("humedades,", texto_de(ejemplo(), r["filas"][1]["citas"][0]))
 
+    def test_corregir_el_texto_mientras_contesta_y_despues(self):
+        """Las citas señalan palabras por su posición: tienen que seguir a su frase si se añaden otras delante."""
+        def corregir(desde, hasta, texto):
+            self.s.editar(self.t, {"op": "texto", "desde": desde, "hasta": hasta, "texto": texto})
+
+        def citado():
+            tr = Transcripcion.cargar(self.t.json)
+            return [texto_de(tr, c) for f in self.s.respuestas(self.t)["respuestas"][1]["filas"] for c in f["citas"]]
+
+        self.preguntar(texto="anterior")
+        ClaudeFalso.seguir.clear()
+        self.s.preguntar(self.t, {"texto": "x"})
+        self.esperar(lambda r: r["pendiente"] and r["pendiente"]["filas"])
+        corregir(0, 2, "Con la venia de su señoría.")
+        self.assertNotIn("respuestas", self.s.respuestas(self.t))
+        r = self.s.respuestas(self.t, todas=True)  # lo que pide la pantalla al cambiar el texto
+        self.assertEqual(r["version"], self.s.vista(self.t)["version"])
+        for filas in (r["pendiente"]["filas"], r["respuestas"][0]["filas"]):
+            self.assertEqual(texto_de(Transcripcion.cargar(self.t.json), filas[0]["citas"][1]), "Sí.")
+        ClaudeFalso.seguir.set()
+        self.assertTrue(self.esperar()["respuestas"][1]["desfasada"])
+        primera = TURNOS[0][1].replace("venia.", "venia de su señoría.")
+        self.assertEqual(citado()[:2], [primera, "Sí."])
+        si = Transcripcion.cargar(self.t.json).palabras.index(
+            next(p for p in Transcripcion.cargar(self.t.json).palabras if p.texto == "Sí."))
+        corregir(si, si, "Sí, los recibí.")
+        self.assertEqual(citado()[:2], [primera, "Sí, los recibí."])
+        self.assertIn("humedades,", citado()[2])
+        from docx import Document
+        word = "\n".join(p.text for p in Document(str(self.s.respuesta_en_word(self.t, 2))).paragraphs)
+        self.assertIn("Testigo Llorens: «Sí, los recibí.»", word)
+        corregir(si, si + 2, "")  # la frase citada se quita entera: no queda cita vacía
+        self.assertEqual(len(citado()), 2)
+
     def test_borrar_no_reutiliza_el_numero_y_eliminar_lo_borra_todo(self):
         self.preguntar(texto="una")
         self.preguntar(texto="dos")

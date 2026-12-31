@@ -125,23 +125,25 @@ def pasajes(t: Transcripcion) -> list[dict]:
     lista: list[dict] = []
     indice = 0
     for turno in t.intervenciones():
-        inicio, largo, ultimo = 0, 0, len(turno.palabras) - 1
-        for k, palabra in enumerate(turno.palabras):
+        posiciones = [k for k, p in enumerate(turno.palabras) if p.texto]  # sin las quitadas al corregir
+        palabras = turno.visibles
+        inicio, largo, ultimo = 0, 0, len(palabras) - 1
+        for k, palabra in enumerate(palabras):
             largo += len(palabra.texto) + 1
-            fin_de_frase = k == ultimo or cierra_frase(palabra.texto) or abre_frase(turno.palabras[k + 1].texto)
+            fin_de_frase = k == ultimo or cierra_frase(palabra.texto) or abre_frase(palabras[k + 1].texto)
             if k < ultimo and not (fin_de_frase and largo >= PASAJE_MINIMO) and largo < PASAJE_MAXIMO:
                 continue
-            texto = " ".join(p.texto + ("(?)" if p.dudosa else "") for p in turno.palabras[inicio:k + 1])
+            texto = " ".join(p.texto + ("(?)" if p.dudosa else "") for p in palabras[inicio:k + 1])
             if inicio == 0:
                 texto = f"[{reloj(turno.inicio)}] {quien[turno.hablante]}: {texto}"
-            lista.append({"desde": indice + inicio, "hasta": indice + k, "texto": texto})
+            lista.append({"desde": indice + posiciones[inicio], "hasta": indice + posiciones[k], "texto": texto})
             inicio, largo = k + 1, 0
         indice += len(turno.palabras)
     return lista
 
 
 def huella(lista: list[dict]) -> str:
-    """Identifica el texto que se envió: si luego se corrige quién habla, deja de coincidir."""
+    """Identifica el texto que se envió: si luego se corrige, deja de coincidir."""
     return hashlib.sha256("\n".join(p["texto"] for p in lista).encode()).hexdigest()[:16]
 
 
@@ -229,6 +231,12 @@ def ordenar(contenido: list, lista: list[dict]) -> list[dict]:
     return bloques
 
 
+def situar(t: Transcripcion, bloques: list[dict], version: int) -> list[dict]:
+    """Los trozos de una respuesta con sus citas donde están ahora esas palabras, por si se ha corregido el texto."""
+    return [{**b, "citas": [list(s) for c in b["citas"] if (s := t.situar(*c, version))
+                            and any(p.texto for p in t.palabras[s[0]:s[1] + 1])]} for b in bloques]
+
+
 def llamar_claude(sistema: str, charla: list[dict], clave: str, avance: Callable[[list], None],
                   parar: Callable[[], bool]) -> tuple[list, str]:
     """Envía la conversación y va comunicando la respuesta. Devuelve el contenido y por qué terminó."""
@@ -270,7 +278,7 @@ def responder(t: Transcripcion, pregunta: dict, previas: list[dict], clave: str,
     if not bloques and motivo != "parada":
         raise ErrorRevision("La respuesta de Claude ha llegado vacía. Vuelve a intentarlo."
                             if motivo != "max_tokens" else "La respuesta era demasiado larga. Pregunta algo más concreto.")
-    return {**pregunta, "modelo": MODELO, "huella": huella(lista), "bloques": bloques,
+    return {**pregunta, "modelo": MODELO, "huella": huella(lista), "movimientos": len(t.movimientos), "bloques": bloques,
             "cortada": motivo not in ("end_turn", "stop_sequence")}  # sin motivo: se cortó la conexión
 
 

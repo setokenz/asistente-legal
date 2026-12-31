@@ -32,12 +32,13 @@ from pathlib import Path
 from . import __version__
 from .agentes import escribir_agentes
 from .audio import ErrorAudio, extraer
-from .modelo import Transcripcion, ajustar_turnos, escribir_atomico
+from .modelo import Transcripcion, ajustar_turnos, escribir_atomico, texto_de
 from .motores.deepgram import ErrorDeepgram
 from .motores.local import ErrorLocal
 from .preguntas import huella, lineas, pasajes, plantear, responder
+from .preguntas import situar as situar_citas
 from .proceso import carpeta_trabajo, cargar_env, guardar_clave, hay_clave, transcribir_audio
-from .revision import MODELO, NOMBRE_CLAVE_IA, ErrorRevision, aplicar, poner_nombres, revisar, vigentes
+from .revision import MODELO, NOMBRE_CLAVE_IA, ErrorRevision, aplicar, poner_nombres, revisar, situar, vigentes
 from .salida import escribir_documentos, escribir_docx, escribir_respuesta
 
 ESTATICOS = Path(__file__).resolve().parent / "interfaz"
@@ -401,7 +402,7 @@ class Servicio:
         """Pone al día lo que depende de la transcripción: la nota de la lista y el archivo para agentes."""
         with self.cerrojo:
             tr = tr or self._leer(t)
-            propuesta = self.propuesta(t)
+            propuesta = self.propuesta(t, tr)
             self._poner_nota(t, tr, propuesta)
             try:
                 escribir_agentes(tr, t.carpeta / f"{t.base}.ia.json", propuesta)
@@ -425,22 +426,60 @@ class Servicio:
             n = len(i.palabras)
             intervenciones.append({
                 "h": i.hablante, "inicio": i.inicio, "fin": i.fin, "desde": indice,
-                "palabras": [[p.texto, p.dudosa, p.inicio] for p in i.palabras],
+                # La cuarta casilla, solo en las corregidas, es lo que había puesto el sistema.
+                "palabras": [[p.texto, p.dudosa, p.inicio, *([p.original] if p.corregida else [])] for p in i.palabras],
             })
             indice += n
         cuentas: dict = {}
         for p in tr.palabras:
-            cuentas[p.hablante] = cuentas.get(p.hablante, 0) + 1
+            cuentas[p.hablante] = cuentas.get(p.hablante, 0) + bool(p.texto)
         return {
             "id": t.id, "origen": tr.origen, "duracion": tr.duracion, "modelo": f"{tr.motor} ({tr.modelo})",
             "hablantes": [{"n": n, "nombre": tr.nombre(n), "propio": str(n) in tr.nombres,
                            "palabras": cuentas.get(n, 0)} for n in tr.hablantes()],
-            "intervenciones": intervenciones, "deshacer": bool(t.historial), "audio": t.audio.exists(),
+            "intervenciones": intervenciones, "version": len(tr.movimientos), "correcciones": len(tr.correcciones()),
+            "deshacer": bool(t.historial), "audio": t.audio.exists(),
         }
 
-    def _anotar(self, t: Trabajo, antes: tuple) -> None:
+    def _anotar(self, t: Trabajo, antes: dict) -> None:
         t.historial.append(antes)
         del t.historial[:-MAX_DESHACER]
+
+    def _deshacer(self, t: Trabajo, tr: Transcripcion) -> None:
+        if not t.historial:
+            raise ValueError("No hay nada que deshacer.")
+        antes = t.historial[-1]
+        if "palabras" in antes:  # una corrección del texto
+            tr.reponer(antes["desde"], antes["cuantas"], antes["palabras"])
+        else:
+            for p, h in zip(tr.palabras, antes["hablantes"]):
+                p.hablante = h
+            tr.nombres = dict(antes["nombres"])
+            if antes["propuesta"] is not None:  # se deshace una revisión aplicada: vuelven sus propuestas
+                self._guardar_propuesta(t, antes["propuesta"])
+        self._guardar(t, tr)
+        t.historial.pop()
+
+    def _tramo(self, tr: Transcripcion, orden: dict) -> tuple[int, int]:
+        """Las palabras que señala la orden. Se eligieron en la pantalla, que puede ir una corrección por detrás."""
+        desde, hasta = int(orden["desde"]), int(orden["hasta"])
+        tramo = tr.situar(desde, hasta, int(orden.get("version", len(tr.movimientos))))
+        if tramo is None or not 0 <= tramo[0] <= tramo[1] < len(tr.palabras):
+            raise ValueError("Ese tramo no existe.")
+        return tramo
+
+    def _corregir_texto(self, t: Trabajo, tr: Transcripcion, orden: dict) -> None:
+        desde, hasta = self._tramo(tr, orden)
+        if "antes" in orden and orden["antes"] != texto_de(tr.palabras[desde:hasta + 1]):
+            raise ValueError("Esa frase ha cambiado mientras la corregías. Vuelve a abrirla.")
+        largo = len(tr.palabras)
+        habia = (tr.restaurar_texto(desde, hasta) if orden.get("restaurar") else
+                 tr.corregir_texto(desde, hasta, str(orden["texto"])))
+        if habia is None:
+            return
+        tr.guardar(t.json)
+        self._anotar(t, {"desde": desde, "cuantas": hasta - desde + 1 + len(tr.palabras) - largo, "palabras": habia})
+        self._al_dia(t, tr)
 
     def editar(self, t: Trabajo, orden: dict, automatica: bool = False) -> dict:
         """Hace un cambio. `automatica`: es la revisión con IA aplicada sola, y se anota para comprobarla."""
@@ -448,24 +487,16 @@ class Servicio:
             tr = self._leer(t)
             op = orden.get("op")
             if op == "deshacer":
-                if not t.historial:
-                    raise ValueError("No hay nada que deshacer.")
-                hablantes, nombres, propuesta = t.historial[-1]
-                for p, h in zip(tr.palabras, hablantes):
-                    p.hablante = h
-                tr.nombres = dict(nombres)
-                if propuesta is not None:  # se deshace una revisión aplicada: vuelven sus propuestas
-                    self._guardar_propuesta(t, propuesta)
-                self._guardar(t, tr)
-                t.historial.pop()
+                self._deshacer(t, tr)
+                return self.vista(t)
+            if op == "texto":
+                self._corregir_texto(t, tr, orden)
                 return self.vista(t)
 
-            propuesta = self.propuesta(t) if op == "revision" else None
-            antes = ([p.hablante for p in tr.palabras], dict(tr.nombres), propuesta)
+            propuesta = self.propuesta(t, tr) if op == "revision" else None
+            antes = {"hablantes": [p.hablante for p in tr.palabras], "nombres": dict(tr.nombres), "propuesta": propuesta}
             if op == "asignar":
-                desde, hasta = int(orden["desde"]), int(orden["hasta"])
-                if not 0 <= desde <= hasta < len(tr.palabras):
-                    raise ValueError("Ese tramo no existe.")
+                desde, hasta = self._tramo(tr, orden)
                 destino = tr.nuevo_hablante() if orden["hablante"] == "nuevo" else int(orden["hablante"])
                 for p in tr.palabras[desde:hasta + 1]:
                     p.hablante = destino
@@ -493,11 +524,14 @@ class Servicio:
             self._al_dia(t, tr)
             return self.vista(t)
 
-    def propuesta(self, t: Trabajo) -> dict | None:
+    def propuesta(self, t: Trabajo, tr: Transcripcion | None = None) -> dict | None:
+        """La revisión con IA guardada, con sus frases donde están ahora."""
         archivo = t.carpeta / "revision.json"
         with self.cerrojo:
             try:
-                return json.loads(archivo.read_text(encoding="utf-8")) if archivo.exists() else None
+                if not archivo.exists():
+                    return None
+                return situar(tr or self._leer(t), json.loads(archivo.read_text(encoding="utf-8")))
             except ValueError:  # guardado a medias por una versión anterior: se puede pedir otra
                 return None
 
@@ -524,13 +558,13 @@ class Servicio:
                 # Los nombres de las voces sin nombre se ponen ya (se puede deshacer). Se vuelve a
                 # leer: mientras Claude trabajaba has podido seguir corrigiendo.
                 tr = self._leer(t)
-                antes = ([p.hablante for p in tr.palabras], dict(tr.nombres), None)
+                antes = {"hablantes": [p.hablante for p in tr.palabras], "nombres": dict(tr.nombres), "propuesta": None}
                 if poner_nombres(tr, propuesta):
                     tr.guardar(t.json)
                     self._anotar(t, antes)
                 self._guardar_propuesta(t, propuesta)
                 self._al_dia(t, tr)
-            return propuesta
+                return situar(tr, propuesta)
         finally:
             t.revisando = False
 
@@ -550,18 +584,25 @@ class Servicio:
     def _guardar_preguntas(self, t: Trabajo, datos: dict) -> None:
         escribir_atomico(t.carpeta / "preguntas.json", json.dumps(datos, ensure_ascii=False))
 
-    def respuestas(self, t: Trabajo) -> dict:
-        """Lo preguntado hasta ahora. Mientras se contesta una pregunta, solo cómo va esa."""
-        c = t.consulta
-        if c is not None:
-            return {"pendiente": {"titulo": c["titulo"], "segundos": round(time.time() - c["desde"]),
-                                  "filas": lineas(c["bloques"])}}
+    def respuestas(self, t: Trabajo, todas: bool = False) -> dict:
+        """Lo preguntado hasta ahora. Mientras se contesta una pregunta, solo cómo va esa (o también las otras, con `todas`).
+
+        `version` dice con qué texto casan las citas: la pantalla no debe leerlas sobre otro.
+        """
         with self.cerrojo:
-            hechas = self._preguntas(t)["respuestas"]
-            actual = huella(pasajes(self._leer(t))) if hechas else ""
-        return {"pendiente": None, "fallo": t.fallo, "respuestas": [
+            c, tr = t.consulta, self._leer(t)
+            version = len(tr.movimientos)
+            hechas = self._preguntas(t)["respuestas"] if c is None or todas else []
+        actual = huella(pasajes(tr)) if hechas else ""
+        respuestas = [
             {"id": r["id"], "titulo": r["titulo"], "fecha": r["fecha"], "modelo": r["modelo"], "cortada": r["cortada"],
-             "desfasada": r["huella"] != actual, "filas": lineas(r["bloques"])} for r in hechas]}
+             "desfasada": r["huella"] != actual,
+             "filas": lineas(situar_citas(tr, r["bloques"], r.get("movimientos", 0)))} for r in hechas]
+        if c is None:
+            return {"version": version, "pendiente": None, "fallo": t.fallo, "respuestas": respuestas}
+        pendiente = {"titulo": c["titulo"], "segundos": round(time.time() - c["desde"]),
+                     "filas": lineas(situar_citas(tr, c["bloques"], c["movimientos"]))}
+        return {"version": version, "pendiente": pendiente, **({"respuestas": respuestas} if todas else {})}
 
     def preguntar(self, t: Trabajo, orden: dict) -> dict:
         """Empieza a contestar una pregunta. La respuesta llega aparte, para poder verla según se escribe."""
@@ -575,7 +616,7 @@ class Servicio:
             tr = self._leer(t)
             pregunta = plantear(tr, orden)
             c = {"titulo": pregunta["titulo"], "desde": time.time(), "bloques": [], "parada": False, "pregunta": pregunta,
-                 "huella": huella(pasajes(tr))}
+                 "huella": huella(pasajes(tr)), "movimientos": len(tr.movimientos)}
             t.consulta, t.fallo = c, None
         threading.Thread(target=self._contestar, args=(t, tr, c, self._preguntas(t)["respuestas"], clave), daemon=True).start()
         return self.respuestas(t)
@@ -619,7 +660,7 @@ class Servicio:
                 return
             c["parada"] = True
             if any(b["texto"].strip() for b in c["bloques"]):
-                self._anotar_respuesta(t, {**c["pregunta"], "modelo": MODELO, "huella": c["huella"],
+                self._anotar_respuesta(t, {**c["pregunta"], "modelo": MODELO, "huella": c["huella"], "movimientos": c["movimientos"],
                                            "bloques": c["bloques"], "cortada": True})
             t.consulta = None
 
@@ -639,6 +680,7 @@ class Servicio:
     def respuesta_en_word(self, t: Trabajo, numero: int) -> Path:
         with self.cerrojo:
             tr, r = self._leer(t), self._respuesta(t, numero)
+            r = {**r, "bloques": situar_citas(tr, r["bloques"], r.get("movimientos", 0))}
         with self.cerrojo_documentos:
             return escribir_respuesta(tr, r, t.carpeta / f"{t.base}.respuesta-{numero}.docx",
                                       r["huella"] != huella(pasajes(tr)))
@@ -646,7 +688,8 @@ class Servicio:
     def documentos(self, t: Trabajo, solo: set[int] | None = None) -> Path:
         """Genera los documentos (o el Word solo con unas personas) y devuelve la ruta del Word."""
         with self.cerrojo:
-            tr, propuesta = self._leer(t), self.propuesta(t)
+            tr = self._leer(t)
+            propuesta = self.propuesta(t, tr)
         with self.cerrojo_documentos:
             if not solo:
                 return escribir_documentos(tr, t.carpeta, t.base, propuesta)[0]
@@ -777,7 +820,7 @@ class Manejador(BaseHTTPRequestHandler):
                 if t.estado != "lista":
                     return self._error(409, "Esta transcripción aún no está lista.")
                 if metodo == "GET":
-                    return self._json(s.respuestas(t))
+                    return self._json(s.respuestas(t, "todas" in consulta))
                 datos = self._leer_json()
                 op = datos.get("op")
                 if op == "preguntar":

@@ -13,7 +13,7 @@ from .revision import vigentes
 
 FUENTE = "Avenir Next LT Pro Light"
 AVISO = (
-    "Transcripción automática sin revisar. Puede contener palabras mal oídas aunque no "
+    "Puede contener palabras mal oídas aunque no "
     "estén resaltadas: el sistema suele equivocarse con seguridad (por ejemplo, «aprobado» "
     "por «probado»). Las resaltadas en amarillo son aquellas en las que además tiene dudas. "
     "Antes de citar un pasaje, cotéjalo con la grabación en el minuto indicado. La "
@@ -44,9 +44,19 @@ def escribir_documentos(t: Transcripcion, carpeta: Path, base: str, propuesta: d
     return [escribir_docx(t, carpeta / f"{base}.docx", propuesta=propuesta), texto, srt, agentes]
 
 
+def aviso(t: Transcripcion) -> str:
+    n = len(t.correcciones())
+    if not n:
+        return "Transcripción automática sin revisar. " + AVISO
+    return (f"Transcripción automática con {n} " + ("pasaje corregido" if n == 1 else "pasajes corregidos")
+            + " a mano. El resto está sin revisar. " + AVISO)
+
+
 def texto_plano(t: Transcripcion) -> str:
-    lineas = [f"Transcripción de {t.origen}", f"Duración: {reloj(t.duracion)}", "", AVISO, ""]
+    lineas = [f"Transcripción de {t.origen}", f"Duración: {reloj(t.duracion)}", "", aviso(t), ""]
     for i in t.intervenciones():
+        if not i.texto:
+            continue
         lineas += [f"[{reloj(i.inicio)}] {t.nombre(i.hablante)}:", i.texto, ""]
     return "\n".join(lineas)
 
@@ -59,10 +69,11 @@ def subtitulos(t: Transcripcion, maximo_palabras: int = 12, maximo_segundos: flo
     bloques: list[str] = []
     for i in t.intervenciones():
         tramo: list = []
-        for palabra in i.palabras:
+        palabras = i.visibles
+        for palabra in palabras:
             tramo.append(palabra)
             lleno = len(tramo) >= maximo_palabras or tramo[-1].fin - tramo[0].inicio >= maximo_segundos
-            if lleno or palabra is i.palabras[-1]:
+            if lleno or palabra is palabras[-1]:
                 texto = " ".join(p.texto for p in tramo)
                 bloques.append(
                     f"{len(bloques) + 1}\n{marca(tramo[0].inicio)} --> {marca(tramo[-1].fin)}\n"
@@ -98,7 +109,7 @@ def _escribir_palabras(parrafo, palabras: list, puntos: float | None = None) -> 
     from docx.shared import Pt
 
     # Se juntan las palabras seguidas con la misma marca para no crear un tramo por palabra.
-    for k, (dudoso, tramo) in enumerate(groupby(palabras, key=lambda p: p.dudosa)):
+    for k, (dudoso, tramo) in enumerate(groupby((p for p in palabras if p.texto), key=lambda p: p.dudosa)):
         if k:
             parrafo.add_run(" ")
         run = parrafo.add_run(" ".join(p.texto for p in tramo))
@@ -142,10 +153,10 @@ def escribir_docx(t: Transcripcion, ruta: Path, solo: set[int] | None = None,
     ):
         ficha.add_run(f"{etiqueta}: ").bold = True
         ficha.add_run(f"{valor}\n")
-    doc.add_paragraph().add_run(AVISO).italic = True
+    doc.add_paragraph().add_run(aviso(t)).italic = True
 
     for i in t.intervenciones():
-        if solo and i.hablante not in solo:
+        if not i.texto or (solo and i.hablante not in solo):
             continue
         cabecera = doc.add_paragraph()
         cabecera.paragraph_format.space_before = Pt(10)
@@ -169,12 +180,12 @@ def escribir_respuesta(t: Transcripcion, respuesta: dict, ruta: Path, desfasada:
                             ("Fecha", date.fromisoformat(respuesta["fecha"]).strftime("%d/%m/%Y"))):
         ficha.add_run(f"{etiqueta}: ").bold = True
         ficha.add_run(f"{valor}\n")
-    aviso = AVISO_RESPUESTA
+    advertencia = AVISO_RESPUESTA
     if desfasada:
-        aviso += " Es anterior a las últimas correcciones de quién habla en la transcripción."
+        advertencia += " Es anterior a las últimas correcciones de la transcripción."
     if respuesta.get("cortada"):
-        aviso += " La respuesta está incompleta."
-    doc.add_paragraph().add_run(aviso).italic = True
+        advertencia += " La respuesta está incompleta."
+    doc.add_paragraph().add_run(advertencia).italic = True
     for fila in lineas(respuesta["bloques"]):
         parrafo = (doc.add_heading(level=2) if fila["tipo"] == "titulo" else
                    doc.add_paragraph(style="List Bullet" if fila["tipo"] == "punto" else None))
@@ -183,6 +194,8 @@ def escribir_respuesta(t: Transcripcion, respuesta: dict, ruta: Path, desfasada:
             parrafo.add_run(texto).bold = negrita or None
         for desde, hasta in fila["citas"]:
             for turno in agrupar(t.palabras[desde:hasta + 1]):
+                if not turno.texto:
+                    continue
                 cita = doc.add_paragraph()
                 cita.paragraph_format.left_indent = Pt(36)
                 cita.paragraph_format.space_after = Pt(3)

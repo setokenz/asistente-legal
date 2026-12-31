@@ -170,6 +170,9 @@ select { cursor: pointer; }
 .turno__texto span { cursor: pointer; border-radius: 3px; transition: background-color 120ms ease; }
 .turno__texto span:hover { background: var(--fondo); }
 .turno__texto .duda { background: var(--amarillo); }
+.corregida { text-decoration: underline 2px rgba(30, 90, 102, 0.55); text-underline-offset: 3px; }
+.turno__texto .quitada::before { content: "✕"; font-family: var(--sistema); font-size: 12px; color: var(--secundario); padding: 2px 5px; }
+.turno__texto .corrigiendo { background: var(--acento-suave); }
 .turno__texto .actual { background: var(--acento); color: #fff; }
 .turno__texto .propuesta { box-shadow: 0 2px 0 var(--rojo); }
 
@@ -227,6 +230,18 @@ select { cursor: pointer; }
 .menu hr { border: 0; border-top: 1px solid var(--separador); margin: 4px 6px; }
 .menu .segmentado { display: flex; margin: 4px 6px; }
 .menu .segmentado button { flex: 1; }
+.correccion { width: min(560px, calc(100vw - 16px)); max-width: none; padding: 12px; }
+.correccion::after { content: ""; position: absolute; top: 100%; left: 0; width: 1px; height: 100px; } /* sitio para subir la página si la frase es la última */
+.correccion textarea {
+  display: block; width: 100%; resize: none; border: 1px solid var(--separador); border-radius: var(--radio-peque); padding: 8px 10px;
+  font: 17px/1.5 var(--lectura); color: var(--texto); background: var(--tarjeta);
+}
+.correccion textarea:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px var(--acento-suave); }
+.correccion__original { display: flex; align-items: baseline; gap: 8px; padding: 8px 2px 0; font-size: 13px; color: var(--secundario); }
+.correccion__original span { flex: 1; }
+.correccion__pie { display: flex; align-items: center; gap: 6px; padding-top: 10px; }
+.correccion__hueco { flex: 1; }
+.correccion p.secundario { padding: 8px 2px 0; }
 
 /* Panel lateral de la revisión con IA */
 .panel {

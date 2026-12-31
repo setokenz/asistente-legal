@@ -4,6 +4,7 @@
 
 - **Speakers.** Each voice gets a number (Hablante 1, 2, 3…). Name them afterwards (Magistrada, Letrado actor, Testigo…) without transcribing again.
 - **Fix who said what.** Speaker attribution is automatic and does make mistakes, mostly with distant voices and at turn changes. Reassign any stretch of time to the right person, again without transcribing again.
+- **Fix what was said.** Click a sentence, hear just that stretch, and type what was actually said. You can add an answer the engine missed or remove a sentence nobody said. What the engine wrote is never lost: it stays visible on hover and in the .json, and can be restored at any time. A sentence you have checked loses its yellow highlight, and the Word states how many passages were corrected by hand.
 - **AI review (optional).** Claude reads the transcript the way a lawyer would: it uses the turns the presiding judge gives out loud and who asks and who answers to name each voice and flag misattributed sentences. Each proposal comes with its reason. Ask for it afterwards, or turn it on before transcribing so everything runs in one go; you then choose whether it only proposes changes or applies them. Applied changes stay listed until you check them, and the Word says so. Only the text is sent (never the audio), to Anthropic, and only if you turn it on.
 - **Ask the transcript (optional).** «Preguntar» opens a side panel where Claude answers questions about what was said. There are ready-made buttons, for the whole hearing or for one person (summary, what they say about a subject, what each line of questioning was after and what it got, contradictions, what each one admits, objections and rulings), and a box for any other question. Claims about what was said come with the literal sentence and its timestamp: the app takes both from the transcript, not from the AI, so a quote cannot be made up. The reading of it can still be wrong. Answers are saved with the recording and can be exported to Word. Each question sends the full text (never the audio) to Anthropic.
 - **Listen while you read.** A player bar stays at the bottom; the word being spoken is highlighted in the text, which scrolls along. Space plays or pauses, the arrow keys jump 5 seconds, and the speed can be lowered for hard passages.
@@ -11,7 +12,7 @@
 - **Case vocabulary.** Pass the names of parties, witnesses and companies and they come out spelled right.
 - **Doubtful words.** Words the engine is unsure of are highlighted in yellow. It also gets words wrong *without* doubting them, so check any passage against the recording before quoting it.
 - **Outputs.** Word, plain text, subtitles (.srt) and a .json with all the data.
-- **A file for AI agents.** `*.ia.json` has one turn per line with its timestamp and speaker, explains how to read it, and flags doubtful words and anything no person has checked. It is updated with every correction.
+- **A file for AI agents.** `*.ia.json` has one turn per line with its timestamp and speaker, explains how to read it, and flags doubtful words and anything no person has checked, and lists every passage corrected by hand with what the engine had written. It is updated with every correction.
 - **Save it where you want.** The default is `Documents\Transcripciones`; you can pick another folder, such as the one for the case.
 
 > [!WARNING]
@@ -34,7 +35,7 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
 >
 > The optional AI review and questions send the transcript's text to Anthropic, whose own API has no EU-only processing ([data residency](https://platform.claude.com/docs/en/manage-claude/data-residency)).
 
-<a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.4.0/Transcriptor.zip"><strong>Download Transcriptor 0.4.0</strong></a> (only this app, about 50 KB)
+<a href="https://github.com/setokenz/asistente-legal/releases/download/transcriptor-v0.5.0/Transcriptor.zip"><strong>Download Transcriptor 0.5.0</strong></a> (only this app, about 100 KB)
 
 ### Use on Windows
 
@@ -48,6 +49,7 @@ By default every request is also opted out of Deepgram's Model Improvement Progr
    - Name each speaker. ▶ plays the first time each one speaks.
    - If a paragraph belongs to someone else, change it in its drop-down.
    - If someone else starts talking in the middle of a paragraph, click the word where they start.
+   - If a sentence is wrong, click it and choose «Corregir el texto…». That stretch plays; type what was said and press Enter (Esc cancels, Ctrl+Space plays it again).
    - ▶ next to each paragraph plays the recording from that point.
    - «Revisión con IA» asks Claude for proposals; listen to each with ▶ and untick the ones you disagree with, or discard them all. A sentence you have already corrected yourself is never changed.
    - «Preguntar» answers questions about the recording; click a quote to see it in the text, or ▶ to hear it.
