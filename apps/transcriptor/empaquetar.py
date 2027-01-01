@@ -33,9 +33,11 @@ def contenido() -> dict[str, bytes]:
     for ruta in (AQUI / "transcriptor").rglob("*"):
         if ruta.suffix in TIPOS and ruta.is_file():
             archivos[ruta.relative_to(AQUI).as_posix()] = ruta
-    datos = {n: r.read_bytes() for n, r in sorted(archivos.items())}
-    # Windows no entiende bien un .cmd con finales de línea de Linux.
-    datos[actualizar.ARRANQUE] = datos[actualizar.ARRANQUE].replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    # Git cambia los finales de línea en Windows: se dejan igual para que el ZIP no dependa de dónde se prepara.
+    datos = {n: r.read_bytes() if r.suffix == ".ico" else r.read_bytes().replace(b"\r\n", b"\n")
+             for n, r in sorted(archivos.items())}
+    # Windows, en cambio, no entiende bien un .cmd con finales de línea de Linux.
+    datos[actualizar.ARRANQUE] = datos[actualizar.ARRANQUE].replace(b"\n", b"\r\n")
     return datos
 
 
