@@ -123,13 +123,15 @@ python -m unittest discover apps/transcriptor/tests
 
 ### Publishing a version
 
-Raise the version in `transcriptor/__init__.py`, `pyproject.toml` and the download links, then build the package:
+1. Raise the version in `transcriptor/__init__.py`, `pyproject.toml` and the download links, and add its section to [NOVEDADES.md](NOVEDADES.md). Lines starting with a dash are what users see as «what is new».
+2. Open a pull request. [GitHub Actions](../../.github/workflows/transcriptor.yml) runs the tests on Windows and Linux.
+3. Merge it into `main`. If the tests pass and that version is not out yet, it is published as the pre-release `transcriptor-vX.Y.Z` with `Transcriptor.zip`, and installed copies offer it within a day.
+
+A version already published is never changed: without a new number, nothing is published. To build the package by hand:
 
 ```bash
 python apps/transcriptor/empaquetar.py
 ```
-
-It checks the package the same way the app does before installing it, and prints the tag to use. Publish a pre-release with that exact tag (`transcriptor-vX.Y.Z`) and attach `Transcriptor.zip` without renaming it. The lines of the release notes that start with a dash are what users see as «what is new».
 
 ### License
 

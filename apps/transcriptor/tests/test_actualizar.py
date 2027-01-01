@@ -294,15 +294,25 @@ class PruebasServidor(Base):
 class PruebasCompletas(Base):
     """El programa de verdad, en otro proceso: se actualiza, se cierra y se abre solo."""
 
+    orden = [sys.executable, "-m", "transcriptor.web", "--no-abrir"]
+    espera = 60
+
     def abrir(self):
         self.proceso = subprocess.Popen(
-            [sys.executable, "-m", "transcriptor.web", "--no-abrir"], cwd=self.programa, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONPATH=str(self.programa)), start_new_session=True)
+            self.orden, cwd=self.programa, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            env=dict(os.environ, PYTHONPATH=str(self.programa)), start_new_session=True)
+        self.pantalla = b""
+        self.lector = threading.Thread(target=self.leer, daemon=True)
+        self.lector.start()
         self.addCleanup(self.cerrar)
         ultima = self.raiz / "trabajo/.direccion"
-        self.esperar(ultima.exists)
+        self.esperar(ultima.exists, self.espera)
         time.sleep(0.1)
         self.puerto = int(re.search(r":(\d+)/", ultima.read_text())[1])
+
+    def leer(self):
+        for linea in self.proceso.stdout:
+            self.pantalla += linea
 
     def cerrar(self):
         if os.name == "posix":
@@ -314,6 +324,8 @@ class PruebasCompletas(Base):
         else:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proceso.pid)], capture_output=True)
         self.proceso.wait(10)
+        self.lector.join(10)
+        self.proceso.stdin.close()
         self.proceso.stdout.close()
 
     def esperar(self, condicion, segundos=60):
@@ -326,7 +338,7 @@ class PruebasCompletas(Base):
             if valor:
                 return valor
             time.sleep(0.1)
-        self.fail("No ha pasado a tiempo")
+        self.fail("No ha pasado a tiempo. En la ventana: " + self.pantalla.decode("utf-8", "replace")[-2000:])
 
     def token(self):
         c = http.client.HTTPConnection("127.0.0.1", self.puerto, timeout=5)
@@ -376,6 +388,58 @@ class PruebasCompletas(Base):
         self.assertEqual((v["version"], v["aviso"]["error"]), (__version__, True))
         self.assertIn("Sigues con la", v["aviso"]["texto"])
         self.assertEqual(self.foto()["transcriptor/salida.py"], self.archivos["transcriptor/salida.py"])
+
+
+@unittest.skipUnless(sys.platform == "win32", "solo en Windows")
+class PruebasConElCmd(PruebasCompletas):
+    """Lo mismo, abriendo el programa como se abre en Windows: con «Abrir Transcriptor.cmd»."""
+
+    orden = ["cmd", "/c", actualizar.ARRANQUE]
+    espera = 300  # la primera vez instala lo que necesita
+
+    def setUp(self):
+        super().setUp()
+        navegador = mock.patch.dict(os.environ, {"BROWSER": "cmd /c rem %s"})  # que no abra ninguno
+        navegador.start()
+        self.addCleanup(navegador.stop)
+
+    def ultimo_proceso(self) -> int:
+        """El programa que está abierto ahora: el último de la cadena que empieza en la ventana."""
+        guion = ("$p = %d; while ($h = Get-CimInstance Win32_Process -Filter \"ParentProcessId=$p\" | "
+                 "Where-Object Name -match '^py' | Select-Object -First 1) { $p = $h.ProcessId }; $p" % self.proceso.pid)
+        return int(subprocess.run(["powershell", "-NoProfile", "-Command", guion], capture_output=True, timeout=60).stdout)
+
+    def test_el_cmd_cambia_y_la_ventana_no_se_lia(self):
+        trampa = b"@echo off\r\n" + b"echo NO_DEBE_SALIR\r\n" * 80
+        self.publicar({actualizar.ARRANQUE: trampa})
+        self.actualizar()
+        self.assertEqual(self.api("GET", "version")[1]["version"], NUEVA)
+        print(f"\n  .cmd cambiado mientras estaba abierto: {self.foto()[actualizar.ARRANQUE] == trampa}", file=sys.stderr)
+        self.assertNotEqual(self.ultimo_proceso(), self.proceso.pid)
+        subprocess.run(["taskkill", "/F", "/PID", str(self.ultimo_proceso())], capture_output=True, check=True)
+        self.proceso.stdin.write(b"\r\n" * 3)  # «Presione una tecla para continuar»
+        self.proceso.stdin.flush()
+        self.proceso.wait(60)
+        self.lector.join(10)
+        self.assertNotIn(b"NO_DEBE_SALIR", self.pantalla)
+
+
+@unittest.skipUnless(sys.platform == "win32" and os.environ.get("GITHUB_ACTIONS"), "toca el escritorio: solo en GitHub")
+class PruebasAccesoDirecto(Base):
+    def test_abre_el_programa_desde_el_escritorio(self):
+        programa = self.raiz / "Mis cosas ñ" / "Transcriptor"
+        self.poner(programa, self.archivos)
+        actualizar.acceso_directo(programa)
+        guion = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; $r = Join-Path ([Environment]::GetFolderPath('Desktop')) "
+                 "'Transcriptor.lnk'; $a = (New-Object -ComObject WScript.Shell).CreateShortcut($r); "
+                 "$r; $a.TargetPath; $a.WorkingDirectory; $a.IconLocation")
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", guion], capture_output=True, timeout=60)
+        enlace, destino, carpeta, icono = r.stdout.decode("utf-8").split("\r\n")[:4]
+        self.addCleanup(Path(enlace).unlink)
+        self.assertTrue(Path(enlace).is_file())
+        self.assertTrue(os.path.samefile(destino, programa / actualizar.ARRANQUE))
+        self.assertTrue(os.path.samefile(carpeta, programa))
+        self.assertTrue(os.path.samefile(icono.removesuffix(",0"), programa / "transcriptor/interfaz/transcriptor.ico"))
 
 
 if __name__ == "__main__":

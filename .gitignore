@@ -25,3 +25,5 @@ build/
 # Transcriptor: claves y resultados, nunca se publican
 .env
 *.transcripcion.*
+Transcriptor.zip
+notas.md
