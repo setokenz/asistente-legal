@@ -1,0 +1,84 @@
+name: Transcriptor
+
+# En cada propuesta de cambios prueba el Transcriptor en Windows y en Linux. Al aprobarla (al entrar
+# en main), si la versión es nueva, publica Transcriptor.zip: de ahí la toman los programas ya
+# instalados para actualizarse.
+
+on:
+  pull_request:
+    paths: ["apps/transcriptor/**", ".github/workflows/transcriptor.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/transcriptor/**", ".github/workflows/transcriptor.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  probar:
+    name: Pruebas en ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: "Windows, Python 3.10", sistema: windows-latest, python: "3.10" }
+          - { nombre: "Windows, Python 3.13", sistema: windows-latest, python: "3.13" }
+          - { nombre: "Linux, Python 3.13", sistema: ubuntu-latest, python: "3.13" }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Instalar lo necesario
+        run: python -m pip install --quiet --disable-pip-version-check -e ./apps/transcriptor
+      - name: Pruebas
+        run: python -m unittest discover -s apps/transcriptor/tests -v
+      - name: Preparar el ZIP
+        run: python apps/transcriptor/empaquetar.py
+
+  publicar:
+    name: Publicar la versión
+    needs: probar
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write  # crear la publicación
+    concurrency:
+      group: publicar-transcriptor
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Instalar lo necesario
+        run: python -m pip install --quiet --disable-pip-version-check -e ./apps/transcriptor
+      - name: Preparar el ZIP y las notas
+        run: |
+          mkdir salida
+          python apps/transcriptor/empaquetar.py salida
+          echo "VERSION=$(python -c 'import transcriptor; print(transcriptor.__version__)')" >> "$GITHUB_ENV"
+      - name: Publicar si la versión es nueva
+        run: |
+          if gh release view "transcriptor-v$VERSION" > /dev/null 2>&1; then
+            echo "::notice::La versión $VERSION ya estaba publicada: no se cambia. Para publicar lo nuevo, sube el número de versión."
+            exit 0
+          fi
+          # Preliminar y nunca «la última»: ese puesto es el de FastSign, que lo usa para actualizarse.
+          gh release create "transcriptor-v$VERSION" salida/Transcriptor.zip --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Transcriptor $VERSION (preliminar)" --notes-file salida/notas.md
+      - name: Comprobar que un Transcriptor instalado la encuentra
+        run: python apps/transcriptor/empaquetar.py --comprobar-publicada
